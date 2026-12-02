@@ -1,0 +1,228 @@
+"use client";
+
+import { useReducedMotion } from "framer-motion";
+
+import React, { useEffect, useMemo, useState } from "react";
+import { AlertTriangle, CloudRain, RefreshCw } from "lucide-react";
+import toast from "react-hot-toast";
+import {
+  Bar,
+  BarChart,
+  CartesianGrid,
+  ResponsiveContainer,
+  Tooltip,
+  XAxis,
+  YAxis,
+} from "recharts";
+import { api } from "@/lib/api";
+import type { ForecastPoint, MonitoringLocation, RiskAssessment } from "@/lib/types";
+import { formatDateTime, formatTime, getErrorMessage } from "@/lib/utils";
+import { GlassPanel, PageSkeleton, RiskStatusBadge } from "@/components/ui/LiquidGlass";
+
+export default function ForecastIntelligencePage() {
+  const reducedMotion = useReducedMotion();
+  const [forecast, setForecast] = useState<ForecastPoint[]>([]);
+  const [locations, setLocations] = useState<MonitoringLocation[]>([]);
+  const [risks, setRisks] = useState<RiskAssessment[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [syncing, setSyncing] = useState(false);
+
+  const load = async () => {
+    const [fData, lData, rData] = await Promise.all([
+      api.getForecast(48),
+      api.getLocations(true),
+      api.getLatestRisks(),
+    ]);
+    setForecast(fData);
+    setLocations(lData);
+    setRisks(rData);
+  };
+
+  useEffect(() => {
+    let active = true;
+    Promise.all([api.getForecast(48), api.getLocations(true), api.getLatestRisks()])
+      .then(([fData, lData, rData]) => {
+        if (!active) return;
+        setForecast(fData);
+        setLocations(lData);
+        setRisks(rData);
+      })
+      .catch((err: unknown) => {
+        if (active) toast.error(getErrorMessage(err, "Failed to load forecast intelligence"));
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const handleSyncOpenMeteo = async () => {
+    setSyncing(true);
+    try {
+      const res = await api.syncOpenMeteo();
+      if (res.synced) {
+        toast.success(`Synced ${res.records} hourly records from Open-Meteo`);
+        await load();
+      } else {
+        toast(res.message || "Open-Meteo unavailable; retaining demo scenario.");
+      }
+    } catch (err: unknown) {
+      toast.error(getErrorMessage(err, "Sync failed"));
+    } finally {
+      setSyncing(false);
+    }
+  };
+
+  const chartData = useMemo(
+    () =>
+      forecast.slice(0, 32).map((pt) => ({
+        time: formatTime(pt.forecast_time),
+        observedMm: pt.data_kind === "observed" ? pt.precipitation_mm ?? 0 : 0,
+        forecastMm: pt.data_kind !== "observed" ? pt.precipitation_mm ?? 0 : 0,
+        kind: pt.data_kind,
+      })),
+    [forecast]
+  );
+
+  if (loading) return <PageSkeleton />;
+
+  const first = forecast[0];
+  const locMap = new Map(locations.map((l) => [l.id, l]));
+
+  return (
+    <div className="p-4 md:p-6 lg:p-8 max-w-7xl mx-auto space-y-6">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div>
+          <p className="eyebrow mb-3">FORECAST / RISK INTELLIGENCE</p>
+          <h1 className="text-2xl md:text-3xl font-semibold tracking-tight text-soft-ivory">
+            Forecast & Risk Intelligence
+          </h1>
+          <p className="text-sm text-muted-silver mt-1">
+            Distinguishes observed vs. forecasted rainfall and exposes weighted risk factor breakdowns.
+          </p>
+        </div>
+        <button
+          type="button"
+          onClick={handleSyncOpenMeteo}
+          disabled={syncing}
+          className="btn-primary text-sm"
+        >
+          <RefreshCw className={`w-4 h-4 ${syncing ? "animate-spin" : ""}`} />
+          {syncing ? "Syncing Open-Meteo..." : "Sync Live Open-Meteo"}
+        </button>
+      </div>
+
+      {/* Provenance Banner */}
+      <GlassPanel variant="elevated" className="flex flex-wrap items-center justify-between gap-4 text-xs">
+        <div className="flex items-center gap-3">
+          <CloudRain className="w-5 h-5 text-emerald-aqua shrink-0" />
+          <div>
+            <span className="font-semibold text-soft-ivory block">
+              Active Feed Source: {first?.source || "demo-scenario"}{" "}
+              {first?.is_demo_data ? "(Labeled Demo Scenario)" : "(Live Open-Meteo API)"}
+            </span>
+            <span className="text-muted-silver">
+              Retrieved: {formatDateTime(first?.retrieval_timestamp)}
+            </span>
+          </div>
+        </div>
+        <span className="px-3 py-1 rounded-full bg-white/5 border border-white/10 text-muted-silver">
+          Observed Past Hours vs. Forecast Hours Separated
+        </span>
+      </GlassPanel>
+
+      {/* Hourly Rainfall Chart */}
+      <GlassPanel className="space-y-4">
+        <div className="flex items-center justify-between">
+          <h2 className="text-lg font-semibold text-soft-ivory">Hourly Precipitation Timeline (mm/hr)</h2>
+          <div className="flex items-center gap-4 text-xs">
+            <span className="inline-flex items-center gap-1.5 text-champagne">
+              <span className="w-2.5 h-2.5 rounded bg-champagne" /> Observed
+            </span>
+            <span className="inline-flex items-center gap-1.5 text-emerald-aqua">
+              <span className="w-2.5 h-2.5 rounded bg-emerald-aqua" /> Forecast
+            </span>
+          </div>
+        </div>
+
+        <div className="h-72 w-full">
+          <ResponsiveContainer width="100%" height="100%">
+            <BarChart data={chartData}>
+              <CartesianGrid strokeDasharray="3 3" stroke="rgba(155,175,177,0.12)" />
+              <XAxis dataKey="time" stroke="#9BAFB1" fontSize={11} />
+              <YAxis stroke="#9BAFB1" fontSize={11} unit=" mm" />
+              <Tooltip
+                contentStyle={{
+                  backgroundColor: "#101C22",
+                  border: "1px solid rgba(131,217,200,0.25)",
+                  borderRadius: "12px",
+                  color: "#F6F8F6",
+                  fontSize: "12px",
+                }}
+              />
+              <Bar isAnimationActive={!reducedMotion} animationDuration={600} dataKey="observedMm" name="Observed (mm)" fill="#D6BC8C" radius={[4, 4, 0, 0]} />
+              <Bar isAnimationActive={!reducedMotion} animationDuration={600} dataKey="forecastMm" name="Forecast (mm)" fill="#21C9A2" radius={[4, 4, 0, 0]} />
+            </BarChart>
+          </ResponsiveContainer>
+        </div>
+      </GlassPanel>
+
+      {/* Transparent Weighted Scoring Matrix */}
+      <GlassPanel className="space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 className="text-lg font-semibold text-soft-ivory">
+              Weighted Risk Scoring Breakdown (30 / 20 / 20 / 15 / 15)
+            </h2>
+            <p className="text-xs text-muted-silver mt-0.5">
+              Illustrative prioritization score (0–100) — NOT a calibrated statistical probability.
+            </p>
+          </div>
+          <span className="text-xs font-mono text-sea-glass">v1.0-illustrative</span>
+        </div>
+
+        <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-4">
+          {risks.map((r) => {
+            const loc = locMap.get(r.location_id);
+            return (
+              <div
+                key={r.id}
+                className="p-4 rounded-xl bg-obsidian/55 border border-white/10 space-y-3"
+              >
+                <div className="flex items-start justify-between gap-2">
+                  <div>
+                    <span className="font-mono text-xs text-sea-glass">{loc?.location_id}</span>
+                    <h3 className="font-semibold text-soft-ivory">{loc?.name || r.location_id}</h3>
+                  </div>
+                  <RiskStatusBadge category={r.risk_category} score={r.total_risk_score} />
+                </div>
+
+                {r.factor_contributions && (
+                  <div className="space-y-1.5 text-xs pt-2 border-t border-white/10">
+                    {Object.entries(r.factor_contributions).map(([k, f]) => (
+                      <div key={k} className="flex justify-between">
+                        <span className="capitalize text-muted-silver">{k.replace(/_/g, " ")}</span>
+                        <span className="font-mono text-soft-ivory tabular-nums">
+                          {f.status === "missing" ? "Missing" : `${f.contribution} pts`}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                )}
+
+                {r.missing_data_warnings?.length > 0 && (
+                  <div className="p-2.5 rounded-lg bg-risk-moderate/10 border border-risk-moderate/20 text-[11px] text-risk-moderate flex items-start gap-1.5">
+                    <AlertTriangle className="w-3.5 h-3.5 shrink-0 mt-0.5" />
+                    <span>{r.missing_data_warnings[0]}</span>
+                  </div>
+                )}
+              </div>
+            );
+          })}
+        </div>
+      </GlassPanel>
+    </div>
+  );
+}

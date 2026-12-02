@@ -1,0 +1,31 @@
+# macOS & tooling
+.DS_Store
+*.log
+
+# Environment secrets (preserve .env.example templates)
+.env
+.env.*
+!.env.example
+
+# Python / FastAPI backend
+**/venv/
+**/__pycache__/
+**/.pytest_cache/
+*.py[cod]
+first-flush/backend/firstflush.db
+first-flush/backend/uploads/*
+!first-flush/backend/uploads/.gitkeep
+
+# Node / Next.js frontend
+**/node_modules/
+**/.next/
+**/out/
+**/coverage/
+*.tsbuildinfo
+first-flush/frontend/next-env.d.ts
+first-flush/frontend/test-results/
+first-flush/frontend/playwright-report/
+
+# Large local QA screenshots & scratch checkpoints
+first-flush/checkpoints/
+first-flush/frontend/visual-qa/
