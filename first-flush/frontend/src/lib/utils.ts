@@ -1,3 +1,4 @@
+import { riskPalette } from "./palette";
 import { type ClassValue, clsx } from "clsx";
 import { twMerge } from "tailwind-merge";
 
@@ -45,18 +46,7 @@ export function formatWeight(kg: number | null | undefined): string {
 }
 
 export function getRiskColor(category: string | null | undefined): string {
-  switch (category?.toLowerCase()) {
-    case "low":
-      return "#21C9A2";
-    case "moderate":
-      return "#F5A623";
-    case "high":
-      return "#E8732E";
-    case "critical":
-      return "#D94545";
-    default:
-      return "#9BAFB1";
-  }
+  return riskPalette[category?.toLowerCase() || "unassessed"] || riskPalette.unassessed;
 }
 
 export function timeAgo(value: string | Date | null | undefined): string {

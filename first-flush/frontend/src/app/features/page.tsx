@@ -1,89 +1,155 @@
+"use client";
+import dynamic from "next/dynamic";
 import Link from "next/link";
-import { ArrowRight, BarChart3, Clock, CloudLightning, CloudRain, Eye, Map, Recycle, ShieldCheck } from "lucide-react";
+import { Eye, Clock, Recycle, ShieldCheck } from "lucide-react";
 import { LiquidGlassNavbar } from "@/components/layout/LiquidGlassNavbar";
-import { GlassPanel } from "@/components/ui/LiquidGlass";
-
-const CAPABILITIES = [
+import { RainClockPreview } from "@/components/public/RainClockPreview";
+import { SolutionsShowcase } from "@/components/public/SolutionsShowcase";
+const Twin = dynamic(
+  () => import("@/components/three/CatchmentDigitalTwin3D"),
   {
-    icon: Map,
-    title: "Catchment Digital Twin",
-    desc: "Interactive Leaflet GeoJSON & topology network distinguishing 5 monitored stations from supporting junctions and the coastal outfall.",
+    ssr: false,
+    loading: () => (
+      <div className="p-12 text-muted-silver">
+        Preparing the interactive district…
+      </div>
+    ),
   },
-  {
-    icon: Eye,
-    title: "Daily Monitoring & Photo Evidence",
-    desc: "Structured field inspections supporting draft/submitted workflows, validated image uploads, and explicit scale-measured plastic weights.",
-  },
-  {
-    icon: CloudRain,
-    title: "Forecast & Risk Intelligence",
-    desc: "Integrates Open-Meteo hourly precipitation with clearly separated observed vs. forecast records and fallback demo scenarios.",
-  },
-  {
-    icon: Clock,
-    title: "RainClock Intervention Planner",
-    desc: "Deterministic constrained team scheduler prioritizing risk within feasible pre-storm windows and enforcing safety buffers.",
-  },
-  {
-    icon: CloudLightning,
-    title: "Unexpected Rainfall Mode",
-    desc: "Records unforecast squalls, blocks unsafe active-drain entry, reassesses vulnerable stations, and queues post-rain inspections.",
-  },
-  {
-    icon: Recycle,
-    title: "Evidence-Verified Recovery Ledger",
-    desc: "Tracks measured weights, photo evidence, analyst verification, partner receipt references, and scannable QR verification codes.",
-  },
-  {
-    icon: BarChart3,
-    title: "Provenance-First Analytics",
-    desc: "Separates persisted field totals from simulated planning scenarios with zero fabricated AI accuracy or carbon numbers.",
-  },
-  {
-    icon: ShieldCheck,
-    title: "Role-Based Governance & Audit Trail",
-    desc: "Administrator, Field Operator, and Analyst permissions enforced server-side with full audit history across requests and records.",
-  },
-];
-
+);
 export default function FeaturesPage() {
   return (
-    <div className="public-editorial public-features min-h-screen text-soft-ivory">
+    <div className="public-editorial public-features min-h-screen">
       <LiquidGlassNavbar />
-      <main className="pt-28 pb-20 px-4 sm:px-6 max-w-7xl mx-auto space-y-14">
-        <div className="max-w-3xl space-y-4">
-          <span className="text-xs font-semibold uppercase tracking-[0.2em] text-emerald-aqua">
-            Platform Capabilities
-          </span>
-          <h1 className="text-4xl md:text-5xl font-semibold tracking-tight">
-            Connected intelligence from drain inspection to verified recovery.
+      <main>
+        <header className="capabilities-intro flagship-section">
+          <p className="eyebrow">PRAVAHA / Platform capabilities</p>
+          <h1>
+            One coast.
+            <br />
+            <span>One connected response.</span>
           </h1>
-          <p className="text-muted-silver text-lg leading-relaxed">
-            Every module in Predicting the First Flush shares persisted catchment, observation,
-            rainfall, request, and recovery state.
+          <p>
+            Observation, intelligence, intervention, and accountability—working
+            through the same operational record.
           </p>
-        </div>
-
-        <div className="grid md:grid-cols-2 lg:grid-cols-4 gap-5">
-          {CAPABILITIES.map((cap) => (
-            <GlassPanel key={cap.title} className="space-y-3">
-              <div className="w-10 h-10 rounded-xl bg-emerald-aqua/10 border border-emerald-aqua/20 flex items-center justify-center text-emerald-aqua">
-                <cap.icon className="w-5 h-5" aria-hidden="true" />
+          <div className="flex gap-3 flex-wrap mt-8">
+            <Link prefetch={false} className="btn-primary" href="/sign-in">
+              Enter PRAVAHA
+            </Link>
+            <Link
+              prefetch={false}
+              className="btn-secondary"
+              href="#capability-twin"
+            >
+              Explore the Digital Twin
+            </Link>
+          </div>
+        </header>
+        <section id="capability-twin">
+          <header className="editorial-heading flagship-section pb-0">
+            <p className="eyebrow">Spatial intelligence</p>
+            <h2>
+              Understand the whole catchment.
+              <br />
+              Inspect the decision at one location.
+            </h2>
+            <p>
+              A genuine interactive coastal environment connects five monitoring
+              locations to the existing junction and outfall. Explore the
+              environment, infrastructure cutaway, and illustrative risk state.
+            </p>
+          </header>
+          <Twin />
+        </section>
+        <section className="flagship-section">
+          <header className="editorial-heading">
+            <p className="eyebrow">Time-aware intervention</p>
+            <h2>
+              RainClock.
+              <br />
+              The difference between priority and possibility.
+            </h2>
+            <p>
+              Explore a simplified capacity model below. The operational planner
+              uses API data, location access, travel times, and explicit human
+              approval.
+            </p>
+          </header>
+          <RainClockPreview />
+        </section>
+        <section className="flagship-section">
+          <header className="editorial-heading">
+            <p className="eyebrow">Three solutions, one workflow</p>
+            <h2>Evidence meets action.</h2>
+          </header>
+          <SolutionsShowcase />
+        </section>
+        <section className="flagship-section capability-ledger">
+          {[
+            {
+              icon: Eye,
+              title: "Observation and intelligence",
+              copy: "Inspections, before/after evidence, manual or configured AI screening, forecast provenance, and transparent risk factors.",
+              links: [
+                ["Daily monitoring", "/daily-monitoring"],
+                ["Forecast intelligence", "/forecast-intelligence"],
+              ],
+            },
+            {
+              icon: Clock,
+              title: "Planning and intervention",
+              copy: "Travel-aware crew schedules, safety buffers, explicit approvals, accessible locations, and auditable request transitions.",
+              links: [
+                ["RainClock", "/rainclock"],
+                ["Intervention workflow", "/requests"],
+              ],
+            },
+            {
+              icon: Recycle,
+              title: "Recovery and accountability",
+              copy: "Physical scale measurements, evidence review, analyst verification, partner receipts, and traceable recovery passports.",
+              links: [
+                ["Recovery ledger", "/recovery"],
+                ["Evidence analytics", "/analytics"],
+              ],
+            },
+            {
+              icon: ShieldCheck,
+              title: "Governance and analytics",
+              copy: "Server-enforced permissions, persisted audit trails, honest unavailable states, clear methodology, and accessible operator preferences.",
+              links: [
+                ["Scientific methodology", "/methodology"],
+                ["System diagnostics", "/settings"],
+              ],
+            },
+          ].map((group) => (
+            <article key={group.title}>
+              <group.icon size={25} />
+              <div>
+                <h2>{group.title}</h2>
+                <p>{group.copy}</p>
               </div>
-              <h2 className="text-lg font-semibold text-soft-ivory">{cap.title}</h2>
-              <p className="text-sm text-muted-silver leading-relaxed">{cap.desc}</p>
-            </GlassPanel>
+              <nav aria-label={group.title}>
+                {group.links.map(([label, href]) => (
+                  <Link key={href} href={href} prefetch={false}>
+                    {label}
+                  </Link>
+                ))}
+              </nav>
+            </article>
           ))}
-        </div>
-
-        <div className="flex flex-wrap gap-4">
-          <Link href="/sign-in" className="btn-primary">
-            Sign In to Workspace <ArrowRight className="w-4 h-4" />
+        </section>
+        <footer className="flagship-section border-t border-white/10">
+          <p className="eyebrow">
+            Built for accountable environmental decisions
+          </p>
+          <h2 className="text-3xl mt-4 mb-7">
+            Explore the operational workspace.
+          </h2>
+          <Link prefetch={false} className="btn-primary" href="/sign-in">
+            Sign In to PRAVAHA
           </Link>
-          <Link href="/methodology" className="btn-secondary">
-            Read Scientific Methodology
-          </Link>
-        </div>
+        </footer>
       </main>
     </div>
   );

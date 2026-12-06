@@ -1,10 +1,11 @@
 "use client";
 
+import { PravahaBrand } from "@/components/brand/PravahaBrand";
 import React, { useId, useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { AlertCircle, ArrowRight, Droplets, Eye, EyeOff, ShieldCheck } from "lucide-react";
+import { AlertCircle, Eye, EyeOff, ShieldCheck } from "lucide-react";
 import { useAuth } from "@/lib/auth-context";
 import { getErrorMessage } from "@/lib/utils";
 
@@ -23,6 +24,7 @@ export default function SignInPage() {
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState("");
   const [submitting, setSubmitting] = useState(false);
+  const [signedIn, setSignedIn] = useState(false);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -40,7 +42,11 @@ export default function SignInPage() {
     setSubmitting(true);
     try {
       await login(email.trim(), password);
-      router.replace("/dashboard");
+      setSignedIn(true);
+      const requested = new URLSearchParams(window.location.search).get("next");
+      const allowed = ["dashboard", "digital-twin", "daily-monitoring", "forecast-intelligence", "rainclock", "unexpected-rainfall", "requests", "recovery", "analytics", "settings", "profile"];
+      const destination = requested && allowed.some(path => requested === `/${path}`) ? requested : "/dashboard";
+      router.replace(destination);
       router.refresh();
     } catch (err: unknown) {
       setError(getErrorMessage(err, "Unable to sign in. Check your credentials and try again."));
@@ -56,16 +62,8 @@ export default function SignInPage() {
       {/* Left Split-Screen Editorial Visual */}
       <div className="signin-visual hidden lg:flex lg:w-1/2 relative p-12 flex-col justify-between">
         <div className="relative z-10 flex items-center justify-between">
-          <Link href="/" className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-emerald-aqua to-sea-glass flex items-center justify-center">
-              <Droplets className="w-5 h-5 text-obsidian" />
-            </div>
-            <div>
-              <span className="font-semibold text-lg block leading-tight">First Flush</span>
-              <span className="text-[11px] text-muted-silver uppercase tracking-widest">
-                Nxt Step Innovators
-              </span>
-            </div>
+          <Link prefetch={false} href="/" className="flex items-center gap-3">
+            <PravahaBrand/>
           </Link>
           <span className="text-[11px] text-champagne px-3 py-1 rounded-full bg-obsidian/70 border border-white/10">
             Mumbai · Context photograph
@@ -79,7 +77,7 @@ export default function SignInPage() {
             reaches the sea.
           </h1>
           <p className="text-muted-silver leading-relaxed">
-            Access real-time catchment modeling, RainClock crew scheduling, unexpected rainfall
+            Explore conceptual catchment visualization, RainClock crew scheduling, unexpected rainfall
             protocols, and evidence-verified plastic recovery logs.
           </p>
         </div>
@@ -90,18 +88,15 @@ export default function SignInPage() {
         </div>
       </div>
 
-      <Link href="/image-credits" className="signin-credit">Photography: Roshan Amit Singh · CC BY-SA 4.0</Link>
+      <Link prefetch={false} href="/image-credits" className="signin-credit">Photography: Roshan Amit Singh · CC BY-SA 4.0</Link>
       {/* Right Split-Screen Form */}
       <div className="signin-form flex-1 flex items-center justify-center p-5 sm:p-8">
         <div className="w-full max-w-md space-y-6">
           <div className="lg:hidden flex items-center justify-between">
-            <Link href="/" className="flex items-center gap-2.5">
-              <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-emerald-aqua to-sea-glass flex items-center justify-center">
-                <Droplets className="w-5 h-5 text-obsidian" />
-              </div>
-              <span className="font-semibold text-base">First Flush</span>
+            <Link prefetch={false} href="/" className="flex items-center gap-2.5">
+              <PravahaBrand/>
             </Link>
-            <Link href="/" className="text-xs text-muted-silver hover:text-soft-ivory">
+            <Link prefetch={false} href="/" className="text-xs text-muted-silver hover:text-soft-ivory">
               Back to Home
             </Link>
           </div>
@@ -109,10 +104,10 @@ export default function SignInPage() {
           <div className="glass-panel-elevated p-6 sm:p-8 space-y-6">
             <div>
               <h2 id={formHeadingId} className="text-2xl font-semibold text-soft-ivory">
-                Sign in to platform
+                Welcome to PRAVAHA
               </h2>
               <p className="text-sm text-muted-silver mt-1">
-                Enter your account credentials to continue to Command Center.
+                Your coastal intelligence workspace awaits.
               </p>
             </div>
 
@@ -159,7 +154,7 @@ export default function SignInPage() {
                   <label htmlFor="signin-password" className="block text-sm font-medium text-soft-ivory">
                     Password
                   </label>
-                  <Link href="/forgot-password" className="text-xs text-emerald-aqua hover:underline">
+                  <Link prefetch={false} href="/forgot-password" className="text-xs text-emerald-aqua hover:underline">
                     Forgot password?
                   </Link>
                 </div>
@@ -190,23 +185,23 @@ export default function SignInPage() {
 
               <button
                 type="submit"
-                disabled={submitting}
+                disabled={submitting || signedIn}
                 className="btn-primary w-full py-3"
               >
-                {submitting ? "Signing in..." : "Sign In"}
+                {signedIn ? "Authenticated · Opening workspace" : submitting ? "Signing in..." : "Sign In"}
                 {submitting && <span className="w-4 h-4 border-2 border-current border-r-transparent rounded-full animate-spin" aria-hidden="true"/>}
               </button>
             </form>
 
             <div className="pt-4 border-t border-white/10 text-center text-sm text-muted-silver">
               Need an operator or analyst account?{" "}
-              <Link href="/sign-up" className="text-emerald-aqua font-medium hover:underline">
+              <Link prefetch={false} href="/sign-up" className="text-emerald-aqua font-medium hover:underline">
                 Create account
               </Link>
             </div>
 
             {/* Development / Competition Demo Credentials */}
-            <div className="p-4 rounded-xl bg-emerald-aqua/5 border border-emerald-aqua/20 space-y-2.5">
+            <div className="demo-access p-4 rounded-xl bg-emerald-aqua/5 border border-emerald-aqua/20 space-y-2.5">
               <div className="flex items-center justify-between">
                 <span className="text-xs font-semibold text-emerald-aqua uppercase tracking-wider">
                   Demo Roles (Local Sandbox)

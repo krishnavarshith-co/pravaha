@@ -1,9 +1,10 @@
 "use client";
 
+import { PravahaBrand } from "@/components/brand/PravahaBrand";
 import React, { useId, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { AlertCircle, ArrowRight, Droplets, Eye, EyeOff } from "lucide-react";
+import { AlertCircle, ArrowRight, Eye, EyeOff } from "lucide-react";
 import { useAuth } from "@/lib/auth-context";
 import { getErrorMessage } from "@/lib/utils";
 
@@ -51,13 +52,10 @@ export default function SignUpPage() {
     <div className="min-h-screen bg-obsidian text-soft-ivory flex items-center justify-center p-5 sm:p-8">
       <div className="w-full max-w-md space-y-6">
         <div className="flex items-center justify-between">
-          <Link href="/" className="flex items-center gap-2.5">
-            <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-emerald-aqua to-sea-glass flex items-center justify-center">
-              <Droplets className="w-5 h-5 text-obsidian" />
-            </div>
-            <span className="font-semibold text-base">First Flush</span>
+          <Link prefetch={false} href="/" className="flex items-center gap-2.5">
+            <PravahaBrand/>
           </Link>
-          <Link href="/sign-in" className="text-xs text-emerald-aqua hover:underline">
+          <Link prefetch={false} href="/sign-in" className="text-xs text-emerald-aqua hover:underline">
             Sign in instead
           </Link>
         </div>

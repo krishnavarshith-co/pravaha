@@ -1,87 +1,219 @@
 "use client";
-
 import React, { useEffect, useState } from "react";
-import { CheckCircle2, Database, Settings as SettingsIcon, Sparkles } from "lucide-react";
+import Link from "next/link";
+import {
+  CheckCircle2,
+  AlertCircle,
+  Database,
+  ShieldCheck,
+  SlidersHorizontal,
+  Sparkles,
+  RefreshCw,
+} from "lucide-react";
 import { api } from "@/lib/api";
 import { useAuth } from "@/lib/auth-context";
+import { useUIPreferences } from "@/lib/ui-preferences";
 import type { HealthStatus, VisionStatus } from "@/lib/types";
 import { GlassPanel } from "@/components/ui/LiquidGlass";
+import { PravahaBrand } from "@/components/brand/PravahaBrand";
 
 export default function SettingsPage() {
   const { user } = useAuth();
-  const [health, setHealth] = useState<HealthStatus | null>(null);
-  const [vision, setVision] = useState<VisionStatus | null>(null);
-
+  const { preferences, systemReduced, update } = useUIPreferences();
+  const [health, setHealth] = useState<HealthStatus | null>(null),
+    [vision, setVision] = useState<VisionStatus | null>(null),
+    [pending, setPending] = useState(true),
+    [checked, setChecked] = useState(""),
+    [attempt, setAttempt] = useState(0);
   useEffect(() => {
-    api.health().then(setHealth).catch(() => {});
-    api.getVisionStatus().then(setVision).catch(() => {});
-  }, []);
-
+    let active = true;
+    Promise.allSettled([api.health(), api.getVisionStatus()]).then(([h, v]) => {
+      if (!active) return;
+      setHealth(h.status === "fulfilled" ? h.value : null);
+      setVision(v.status === "fulfilled" ? v.value : null);
+      setPending(false);
+      setChecked(new Date().toLocaleTimeString("en-IN"));
+    });
+    return () => {
+      active = false;
+    };
+  }, [attempt]);
   return (
-    <div className="p-4 md:p-6 lg:p-8 max-w-4xl mx-auto space-y-6">
-      <div>
-        <p className="eyebrow mb-3">WORKSPACE / ACCOUNT & PREFERENCES</p>
-          <h1 className="text-2xl md:text-3xl font-semibold tracking-tight text-soft-ivory">
-          Platform Settings & System Diagnostics
-        </h1>
-        <p className="text-sm text-muted-silver mt-1">
-          Inspect live backend connectivity, AI vision availability, and model versioning.
-        </p>
+    <div className="p-8 space-y-7">
+      <header className="flex flex-wrap justify-between gap-5">
+        <div>
+          <p className="eyebrow mb-3">Workspace / Configuration</p>
+          <h1>Settings & system diagnostics</h1>
+          <p className="text-muted-silver mt-3">
+            Your workspace, preferences, and verified integration state.
+          </p>
+        </div>
+        <button
+          className="btn-secondary self-start"
+          disabled={pending}
+          onClick={() => {
+            setPending(true);
+            setAttempt((n) => n + 1);
+          }}
+        >
+          <RefreshCw size={16} className={pending ? "animate-spin" : ""} />
+          {pending ? "Checking…" : "Refresh diagnostics"}
+        </button>
+      </header>
+      <div className="settings-grid">
+        <GlassPanel>
+          <div className="flex gap-3 items-center mb-5">
+            <ShieldCheck size={20} className="text-sea-glass" />
+            <h2>Account & permissions</h2>
+          </div>
+          <dl className="space-y-5">
+            <div>
+              <dt className="text-xs text-muted-silver">Signed in as</dt>
+              <dd className="text-xl mt-1">{user?.full_name}</dd>
+            </div>
+            <div>
+              <dt className="text-xs text-muted-silver">Email</dt>
+              <dd className="break-all">{user?.email}</dd>
+            </div>
+            <div>
+              <dt className="text-xs text-muted-silver">Assigned role</dt>
+              <dd className="capitalize">{user?.role.replace(/_/g, " ")}</dd>
+            </div>
+          </dl>
+          <p className="text-sm text-muted-silver mt-5">
+            Approval and verification permissions are enforced by the server.
+          </p>
+          <Link prefetch={false} href="/profile" className="btn-secondary mt-5">
+            View account
+          </Link>
+        </GlassPanel>
+        <GlassPanel>
+          <div className="flex gap-3 items-center">
+            <SlidersHorizontal size={20} className="text-champagne" />
+            <h2>Appearance & accessibility</h2>
+          </div>
+          <label className="settings-row">
+            <span>
+              Reduce motion
+              <p>
+                {systemReduced
+                  ? "Your system currently requests reduced motion."
+                  : "Pause decorative motion and shorten transitions."}
+              </p>
+            </span>
+            <input
+              type="checkbox"
+              checked={preferences.reduceMotion}
+              onChange={(e) => update({ reduceMotion: e.target.checked })}
+            />
+          </label>
+          <label className="settings-row">
+            <span>
+              Comfortable reading
+              <p>Larger interface text and more room in data tables.</p>
+            </span>
+            <input
+              type="checkbox"
+              checked={preferences.comfortable}
+              onChange={(e) => update({ comfortable: e.target.checked })}
+            />
+          </label>
+          <div className="settings-row">
+            <span>
+              Color appearance<p>Obsidian · Sea glass · Warm platinum</p>
+            </span>
+            <span className="text-xs text-muted-silver">PRAVAHA dark</span>
+          </div>
+          <p className="text-xs text-muted-silver mt-5">
+            Preferences are saved on this device. Use ⌘K / Ctrl+K to navigate.
+          </p>
+        </GlassPanel>
+        <GlassPanel>
+          <div className="flex gap-3 items-center mb-5">
+            <Database size={20} className="text-sea-glass" />
+            <h2>Backend & data sources</h2>
+          </div>
+          <div role="status" className="flex gap-2 items-center text-lg">
+            {!pending &&
+              (health?.status === "healthy" ? (
+                <CheckCircle2 className="text-risk-low" size={20} />
+              ) : (
+                <AlertCircle className="text-risk-moderate" size={20} />
+              ))}
+            {pending
+              ? "Checking backend…"
+              : health?.status || "Connection unavailable"}
+          </div>
+          <dl className="passport-facts">
+            <div>
+              <dt>Environment</dt>
+              <dd>{health?.environment || "Unconfirmed"}</dd>
+            </div>
+            <div>
+              <dt>API version</dt>
+              <dd>{health?.version || "Unconfirmed"}</dd>
+            </div>
+            <div>
+              <dt>Last checked</dt>
+              <dd>{checked || "Pending"}</dd>
+            </div>
+            <div>
+              <dt>Weather source</dt>
+              <dd>
+                <Link
+                  prefetch={false}
+                  href="/forecast-intelligence"
+                  className="text-sea-glass underline"
+                >
+                  Inspect forecast provenance
+                </Link>
+              </dd>
+            </div>
+          </dl>
+        </GlassPanel>
+        <GlassPanel>
+          <div className="flex gap-3 items-center mb-5">
+            <Sparkles size={20} className="text-champagne" />
+            <h2>AI & scoring methodology</h2>
+          </div>
+          <p className="font-medium">
+            {pending
+              ? "Checking AI integration…"
+              : vision
+                ? vision.available
+                  ? `Configured · ${vision.provider} / ${vision.model}`
+                  : "AI screening not configured"
+                : "AI status unavailable"}
+          </p>
+          <p className="text-sm text-muted-silver mt-3">
+            {vision?.reason ||
+              "Manual inspection remains available regardless of AI integration status."}
+          </p>
+          <div className="mt-6 pt-5 border-t border-white/10">
+            <p className="text-sm">Risk model · v1.0-illustrative</p>
+            <p className="text-xs text-muted-silver mt-2">
+              Rainfall 30% · Dry period 20% · Historical plastic 20% · Drainage
+              15% · Land use 15%. A weighted heuristic, not a calibrated
+              probability.
+            </p>
+          </div>
+        </GlassPanel>
       </div>
-
-      <GlassPanel variant="elevated" className="space-y-4">
-        <div className="flex items-center gap-2 text-emerald-aqua">
-          <Database className="w-4 h-4" />
-          <h2 className="font-semibold text-soft-ivory">Backend & Data Provenance</h2>
+      <GlassPanel className="flex flex-wrap justify-between items-center gap-6">
+        <PravahaBrand />
+        <div className="text-sm text-muted-silver">
+          <p>Predicting the First Flush · Nxt Step Innovators</p>
+          <p className="text-xs mt-1">
+            IIT Bombay Techfest InnovateX 2026 — Grand Finals
+          </p>
         </div>
-        <dl className="grid sm:grid-cols-2 gap-4 text-sm">
-          <div className="p-3.5 rounded-xl bg-obsidian/55 border border-white/10">
-            <dt className="text-xs text-muted-silver">API Health Status</dt>
-            <dd className="mt-1 font-mono text-emerald-aqua flex items-center gap-1.5">
-              <CheckCircle2 className="w-4 h-4" />
-              {health?.status || "checking"} (v{health?.version || "1.0.0"})
-            </dd>
-          </div>
-          <div className="p-3.5 rounded-xl bg-obsidian/55 border border-white/10">
-            <dt className="text-xs text-muted-silver">Active Environment</dt>
-            <dd className="mt-1 font-mono text-soft-ivory">{health?.environment || "development"}</dd>
-          </div>
-          <div className="p-3.5 rounded-xl bg-obsidian/55 border border-white/10">
-            <dt className="text-xs text-muted-silver">Risk Scoring Version</dt>
-            <dd className="mt-1 font-mono text-soft-ivory">v1.0-illustrative (30/20/20/15/15)</dd>
-          </div>
-          <div className="p-3.5 rounded-xl bg-obsidian/55 border border-white/10">
-            <dt className="text-xs text-muted-silver">Signed-In Role</dt>
-            <dd className="mt-1 capitalize text-soft-ivory">{user?.role?.replace(/_/g, " ")}</dd>
-          </div>
-        </dl>
-      </GlassPanel>
-
-      <GlassPanel className="space-y-3">
-        <div className="flex items-center gap-2 text-sea-glass">
-          <Sparkles className="w-4 h-4" />
-          <h2 className="font-semibold text-soft-ivory">AI Vision Model Configuration</h2>
-        </div>
-        <p className="text-sm text-muted-silver">
-          Status:{" "}
-          <strong className="text-soft-ivory">
-            {vision?.available ? `Configured (${vision.provider} / ${vision.model})` : "Not Configured"}
-          </strong>
-        </p>
-        {vision?.reason && (
-          <p className="text-xs text-champagne leading-relaxed">{vision.reason}</p>
-        )}
-      </GlassPanel>
-
-      <GlassPanel className="space-y-2">
-        <div className="flex items-center gap-2 text-muted-silver">
-          <SettingsIcon className="w-4 h-4" />
-          <h2 className="font-semibold text-soft-ivory">Competition Build Info</h2>
-        </div>
-        <p className="text-xs text-muted-silver leading-relaxed">
-          Predicting the First Flush — Team Nxt Step Innovators (Krishna Varshith K, Sadhvi Sakinala, Veda) —
-          IIT Bombay Techfest InnovateX 2026 Grand Finals.
-        </p>
+        <Link
+          prefetch={false}
+          href="/image-credits"
+          className="text-sm text-sea-glass"
+        >
+          Photography credits
+        </Link>
       </GlassPanel>
     </div>
   );

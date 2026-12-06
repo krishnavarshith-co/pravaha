@@ -22,11 +22,11 @@ export default function DigitalTwinMap({ locations, risks, selectedId, onSelectL
   const [tileError, setTileError] = useState(false);
   const [zoom, setZoom] = useState(12);
   const selectionRef = useRef(onSelectLocation);
-  selectionRef.current = onSelectLocation;
+  useEffect(() => { selectionRef.current = onSelectLocation; }, [onSelectLocation]);
 
   useEffect(() => {
     if (!container.current) return;
-    const map = L.map(container.current, {center: [19.035, 72.84], zoom: 12, zoomControl: false});
+    const map = L.map(container.current, {center: [19.035, 72.84], zoom: 12, zoomControl: false, zoomAnimation: false, markerZoomAnimation: false, fadeAnimation: false});
     L.control.zoom({position: "bottomright"}).addTo(map);
     L.control.scale({position: "bottomleft", imperial: false}).addTo(map);
     map.on("zoomend", () => setZoom(map.getZoom()));
@@ -86,7 +86,7 @@ export default function DigitalTwinMap({ locations, risks, selectedId, onSelectL
   useEffect(() => {
     const map = mapRef.current, loc = locations.find(l => l.id === selectedId);
     if (!map || !loc || !showNetwork) return;
-    const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches || document.documentElement.dataset.reduceMotion === "true";
     map.flyTo([loc.latitude, loc.longitude], Math.max(map.getZoom(), 13), {duration: .85, animate: !reduced});
   }, [selectedId, locations, showNetwork]);
 

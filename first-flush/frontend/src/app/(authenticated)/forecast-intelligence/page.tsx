@@ -2,6 +2,7 @@
 
 import { useReducedMotion } from "framer-motion";
 
+import { DataUnavailable } from "@/components/ui/DataUnavailable";
 import React, { useEffect, useMemo, useState } from "react";
 import { AlertTriangle, CloudRain, RefreshCw } from "lucide-react";
 import toast from "react-hot-toast";
@@ -25,6 +26,7 @@ export default function ForecastIntelligencePage() {
   const [locations, setLocations] = useState<MonitoringLocation[]>([]);
   const [risks, setRisks] = useState<RiskAssessment[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState("");
   const [syncing, setSyncing] = useState(false);
 
   const load = async () => {
@@ -48,7 +50,7 @@ export default function ForecastIntelligencePage() {
         setRisks(rData);
       })
       .catch((err: unknown) => {
-        if (active) toast.error(getErrorMessage(err, "Failed to load forecast intelligence"));
+        if (active) { setLoadError(getErrorMessage(err, "Failed to load forecast intelligence")); toast.error(getErrorMessage(err, "Failed to load forecast intelligence")); }
       })
       .finally(() => {
         if (active) setLoading(false);
@@ -79,14 +81,15 @@ export default function ForecastIntelligencePage() {
     () =>
       forecast.slice(0, 32).map((pt) => ({
         time: formatTime(pt.forecast_time),
-        observedMm: pt.data_kind === "observed" ? pt.precipitation_mm ?? 0 : 0,
-        forecastMm: pt.data_kind !== "observed" ? pt.precipitation_mm ?? 0 : 0,
+        observedMm: pt.data_kind === "observed" ? pt.precipitation_mm : null,
+        forecastMm: pt.data_kind !== "observed" ? pt.precipitation_mm : null,
         kind: pt.data_kind,
       })),
     [forecast]
   );
 
   if (loading) return <PageSkeleton />;
+  if (loadError) return <DataUnavailable message={loadError}/>;
 
   const first = forecast[0];
   const locMap = new Map(locations.map((l) => [l.id, l]));
@@ -120,8 +123,8 @@ export default function ForecastIntelligencePage() {
           <CloudRain className="w-5 h-5 text-emerald-aqua shrink-0" />
           <div>
             <span className="font-semibold text-soft-ivory block">
-              Active Feed Source: {first?.source || "demo-scenario"}{" "}
-              {first?.is_demo_data ? "(Labeled Demo Scenario)" : "(Live Open-Meteo API)"}
+              Active Feed Source: {first?.source || "Unavailable"}{" "}
+              {first ? first.is_demo_data ? "(Demo Scenario)" : "(Retrieved forecast)" : "(No data loaded)"}
             </span>
             <span className="text-muted-silver">
               Retrieved: {formatDateTime(first?.retrieval_timestamp)}
@@ -148,22 +151,23 @@ export default function ForecastIntelligencePage() {
         </div>
 
         <div className="h-72 w-full">
+          {chartData.length === 0 && <p className="text-muted-silver text-sm">No rainfall data available. Sync the source to retrieve a forecast.</p>}
           <ResponsiveContainer width="100%" height="100%">
             <BarChart data={chartData}>
               <CartesianGrid strokeDasharray="3 3" stroke="rgba(155,175,177,0.12)" />
-              <XAxis dataKey="time" stroke="#9BAFB1" fontSize={11} />
-              <YAxis stroke="#9BAFB1" fontSize={11} unit=" mm" />
+              <XAxis dataKey="time" stroke="var(--color-muted-silver)" fontSize={12} />
+              <YAxis stroke="var(--color-muted-silver)" fontSize={12} unit="" label={{value:"mm/hr",position:"insideTopLeft",fill:"var(--color-muted-silver)",fontSize:12}} />
               <Tooltip
                 contentStyle={{
-                  backgroundColor: "#101C22",
+                  backgroundColor: "var(--color-midnight-teal)",
                   border: "1px solid rgba(131,217,200,0.25)",
                   borderRadius: "12px",
-                  color: "#F6F8F6",
-                  fontSize: "12px",
+                  color: "var(--color-soft-ivory)",
+                  fontSize: "13px",
                 }}
               />
-              <Bar isAnimationActive={!reducedMotion} animationDuration={600} dataKey="observedMm" name="Observed (mm)" fill="#D6BC8C" radius={[4, 4, 0, 0]} />
-              <Bar isAnimationActive={!reducedMotion} animationDuration={600} dataKey="forecastMm" name="Forecast (mm)" fill="#21C9A2" radius={[4, 4, 0, 0]} />
+              <Bar isAnimationActive={!reducedMotion} animationDuration={600} dataKey="observedMm" name="Observed (mm/hr)" fill="var(--color-champagne)" radius={[4, 4, 0, 0]} />
+              <Bar isAnimationActive={!reducedMotion} animationDuration={600} dataKey="forecastMm" name="Forecast (mm/hr)" fill="var(--color-sea-glass)" radius={[4, 4, 0, 0]} />
             </BarChart>
           </ResponsiveContainer>
         </div>
@@ -184,7 +188,7 @@ export default function ForecastIntelligencePage() {
         </div>
 
         <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-4">
-          {risks.map((r) => {
+          {[...risks].sort((a,b)=>(b.total_risk_score ?? -1)-(a.total_risk_score ?? -1)).map((r) => {
             const loc = locMap.get(r.location_id);
             return (
               <div

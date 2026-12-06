@@ -183,6 +183,7 @@ class RainClockInput(BaseModel):
 
 class RainClockDispatchInput(BaseModel):
     assignments: List[dict]
+    plan_token: Optional[str] = None
     human_approved: bool = False
     approval_note: Optional[str] = None
 

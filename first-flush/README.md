@@ -1,6 +1,10 @@
-# Predicting the First Flush
+# PRAVAHA — Predicting the First Flush
 
 **"Predict the Storm. Protect the Coast."**
+
+PRAVAHA's interface, interactive 3D scenes, and operational workflows have been redesigned. See [the implementation and verification report](PRAVAHA_REDESIGN.md) for the changes, screenshot locations, checks, and remaining limitations.
+
+The subsequent [flagship visual refinement](PRAVAHA_FLAGSHIP.md) adds the architectural coastal district, licensed assets, interactive product showcases, station-linked field logs and an actual 3D motion review.
 
 Competition Prototype by **Nxt Step Innovators** (Krishna Varshith K, Sadhvi Sakinala, Veda)  
 IIT Bombay Techfest InnovateX 2026 — Grand Finals
@@ -48,6 +52,8 @@ cp .env.example .env.local
 npm run dev
 ```
 Open `http://127.0.0.1:3000`.
+
+For a production preview, run `npm run build` followed by `npm run start`. The production build uses Next.js's supported Webpack builder and the Tailwind PostCSS adapter. Fonts are bundled locally with their OFL licenses; building does not fetch fonts from Google. `BACKEND_URL` selects the server-side API destination and defaults to the existing backend configuration.
 
 ---
 

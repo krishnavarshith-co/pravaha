@@ -1,6 +1,10 @@
 "use client";
 
-import React, { useCallback, useEffect, useState } from "react";
+import { EvidenceUpload, EvidenceComparison } from "@/components/ui/EvidenceUpload";
+import { DataUnavailable } from "@/components/ui/DataUnavailable";
+import React, { Suspense, useCallback, useEffect, useState } from "react";
+import Link from "next/link";
+import { useSearchParams } from "next/navigation";
 import {
   AlertCircle,
   Camera,
@@ -9,7 +13,6 @@ import {
   Plus,
   Save,
   Sparkles,
-  Upload,
   X,
 } from "lucide-react";
 import toast from "react-hot-toast";
@@ -30,13 +33,31 @@ const LITTER_CATEGORIES = [
 ];
 
 export default function DailyMonitoringPage() {
+  return <Suspense fallback={<PageSkeleton />}><DailyMonitoringContent /></Suspense>;
+}
+
+async function loadMonitoringData(station: string | null) {
+  const locs = await api.getLocations(true);
+  const selected = station ? locs.find((loc) => loc.location_id === station) : undefined;
+  if (station && !selected) throw new Error("This monitored station is unavailable.");
+  const [obs, vision] = await Promise.all([
+    api.getObservations({ limit: 50, ...(selected ? { location_id: selected.id } : {}) }),
+    api.getVisionStatus().catch(() => ({ available: false })),
+  ]);
+  return { locs, obs, vision, selected };
+}
+
+function DailyMonitoringContent() {
+  const station = useSearchParams().get("station");
   const [locations, setLocations] = useState<MonitoringLocation[]>([]);
   const [observations, setObservations] = useState<Observation[]>([]);
   const [visionStatus, setVisionStatus] = useState<{ available: boolean; reason?: string } | null>(null);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState("");
   const [showForm, setShowForm] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  const [saveStage, setSaveStage] = useState("");
 
   const [beforeFile, setBeforeFile] = useState<File | null>(null);
   const [afterFile, setAfterFile] = useState<File | null>(null);
@@ -62,37 +83,29 @@ export default function DailyMonitoringPage() {
   });
 
   const loadAll = useCallback(async () => {
-    const [locs, obs, vStat] = await Promise.all([
-      api.getLocations(true),
-      api.getObservations({ limit: 50 }),
-      api.getVisionStatus().catch(() => ({ available: false })),
-    ]);
+    const { locs, obs, vision: vStat } = await loadMonitoringData(station);
     setLocations(locs);
     setObservations(obs);
     setVisionStatus(vStat);
     if (locs.length > 0) {
       setForm((prev) => (prev.location_id ? prev : { ...prev, location_id: locs[0].id }));
     }
-  }, []);
+  }, [station]);
 
   useEffect(() => {
     let active = true;
-    Promise.all([
-      api.getLocations(true),
-      api.getObservations({ limit: 50 }),
-      api.getVisionStatus().catch(() => ({ available: false })),
-    ])
-      .then(([locs, obs, vStat]) => {
+    loadMonitoringData(station)
+      .then(({ locs, obs, vision: vStat, selected }) => {
         if (!active) return;
         setLocations(locs);
         setObservations(obs);
         setVisionStatus(vStat);
         if (locs.length > 0) {
-          setForm((prev) => (prev.location_id ? prev : { ...prev, location_id: locs[0].id }));
+          setForm((prev) => ({ ...prev, location_id: selected?.id || prev.location_id || locs[0].id }));
         }
       })
       .catch((err: unknown) => {
-        if (active) toast.error(getErrorMessage(err, "Failed to load observations"));
+        if (active) { setLoadError(getErrorMessage(err, "Failed to load observations")); toast.error(getErrorMessage(err, "Failed to load observations")); }
       })
       .finally(() => {
         if (active) setLoading(false);
@@ -100,7 +113,7 @@ export default function DailyMonitoringPage() {
     return () => {
       active = false;
     };
-  }, []);
+  }, [station]);
 
   const resetForm = () => {
     setEditingId(null);
@@ -146,6 +159,7 @@ export default function DailyMonitoringPage() {
   };
 
   const handleSave = async (targetStatus: "draft" | "submitted") => {
+    if (submitting) return;
     if (!form.location_id) {
       toast.error("Please select a monitoring location.");
       return;
@@ -161,6 +175,7 @@ export default function DailyMonitoringPage() {
     }
 
     setSubmitting(true);
+    setSaveStage("Saving inspection record…");
     try {
       const payload = {
         location_id: form.location_id,
@@ -184,11 +199,16 @@ export default function DailyMonitoringPage() {
         ? await api.updateObservation(editingId, payload)
         : await api.createObservation(payload);
 
+      setEditingId(saved.id); // Retry a failed upload against the same persisted record.
       if (beforeFile) {
+        setSaveStage("Uploading before-cleaning evidence…");
         await api.uploadObservationPhoto(saved.id, "before", beforeFile);
+        setBeforeFile(null);
       }
       if (afterFile) {
+        setSaveStage("Uploading after-cleaning evidence…");
         await api.uploadObservationPhoto(saved.id, "after", afterFile);
+        setAfterFile(null);
       }
 
       toast.success(targetStatus === "draft" ? "Observation draft saved" : "Observation submitted & persisted");
@@ -199,6 +219,7 @@ export default function DailyMonitoringPage() {
       toast.error(getErrorMessage(err, "Failed to save observation"));
     } finally {
       setSubmitting(false);
+      setSaveStage("");
     }
   };
 
@@ -239,6 +260,7 @@ export default function DailyMonitoringPage() {
   };
 
   if (loading) return <PageSkeleton />;
+  if (loadError) return <DataUnavailable message={loadError}/>;
 
   const locMap = new Map(locations.map((l) => [l.id, l]));
 
@@ -416,46 +438,10 @@ export default function DailyMonitoringPage() {
             </div>
           </div>
 
-          {/* Photo Uploads */}
-          <div className="grid md:grid-cols-2 gap-4 pt-2 border-t border-white/10">
-            <div>
-              <label htmlFor="before-photo" className="block text-xs text-muted-silver mb-1.5">
-                Before-Cleaning Photograph (JPEG/PNG/WEBP, max 10MB)
-              </label>
-              <label className="flex items-center gap-3 p-3 rounded-xl bg-obsidian/50 border border-dashed border-white/20 hover:border-emerald-aqua/50 cursor-pointer text-xs">
-                <Upload className="w-4 h-4 text-emerald-aqua shrink-0" />
-                <span className="text-soft-ivory truncate">
-                  {beforeFile ? beforeFile.name : "Choose before-cleaning photo…"}
-                </span>
-                <input
-                  id="before-photo"
-                  type="file"
-                  accept="image/jpeg,image/png,image/webp"
-                  className="sr-only"
-                  onChange={(e) => setBeforeFile(e.target.files?.[0] || null)}
-                />
-              </label>
-            </div>
-            <div>
-              <label htmlFor="after-photo" className="block text-xs text-muted-silver mb-1.5">
-                After-Cleaning Photograph (JPEG/PNG/WEBP, max 10MB)
-              </label>
-              <label className="flex items-center gap-3 p-3 rounded-xl bg-obsidian/50 border border-dashed border-white/20 hover:border-emerald-aqua/50 cursor-pointer text-xs">
-                <Upload className="w-4 h-4 text-sea-glass shrink-0" />
-                <span className="text-soft-ivory truncate">
-                  {afterFile ? afterFile.name : "Choose after-cleaning photo…"}
-                </span>
-                <input
-                  id="after-photo"
-                  type="file"
-                  accept="image/jpeg,image/png,image/webp"
-                  className="sr-only"
-                  onChange={(e) => setAfterFile(e.target.files?.[0] || null)}
-                />
-              </label>
-            </div>
-          </div>
-
+          <section aria-label="Inspection evidence" className="grid md:grid-cols-2 gap-5 border-t border-white/10 pt-5">
+            <EvidenceUpload id="before-photo" label="Before-Cleaning Photograph" file={beforeFile} onChange={setBeforeFile} disabled={submitting}/>
+            <EvidenceUpload id="after-photo" label="After-Cleaning Photograph" file={afterFile} onChange={setAfterFile} disabled={submitting}/>
+          </section>
           {/* Cleaning & Measured Weight */}
           <div className="space-y-4 pt-2 border-t border-white/10">
             <label className="inline-flex items-center gap-2.5 text-sm cursor-pointer">
@@ -530,6 +516,7 @@ export default function DailyMonitoringPage() {
             />
           </div>
 
+          <p role="status" className="text-sm text-sea-glass">{saveStage}</p>
           <div className="flex flex-wrap justify-end gap-3">
             <button
               type="button"
@@ -568,6 +555,7 @@ export default function DailyMonitoringPage() {
       {/* Observations Table */}
       <GlassPanel>
         <h2 className="text-lg font-semibold text-soft-ivory mb-4">Persisted Inspection Ledger</h2>
+        {station && <div className="flex flex-wrap justify-between gap-3 mb-4 text-sm"><p>Records for <strong className="font-mono text-sea-glass">{station}</strong></p><Link href="/daily-monitoring" className="text-sea-glass underline">Show all stations</Link></div>}
         <div className="table-wrapper" tabIndex={0} role="region" aria-label="Inspection records">
           <table role="table" className="responsive-ledger w-full text-sm text-left border-collapse">
             <thead>
@@ -672,6 +660,7 @@ export default function DailyMonitoringPage() {
       >
         {inspectObs && (
           <div className="space-y-4 text-sm">
+            {inspectObs.before_photo_url && inspectObs.after_photo_url && <EvidenceComparison before={resolveUploadUrl(inspectObs.before_photo_url)!} after={resolveUploadUrl(inspectObs.after_photo_url)!}/>}
             <div className="grid grid-cols-2 gap-3">
               {inspectObs.before_photo_url && (
                 <div className="space-y-1">

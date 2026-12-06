@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useMemo, useState } from "react";
+import React, { useMemo, useState, useRef } from "react";
 import { useRouter } from "next/navigation";
 import {
   BarChart3,
@@ -39,9 +39,12 @@ export function GlassCommandPalette({
 }) {
   const [query, setQuery] = useState("");
   const router = useRouter();
+  const listRef = useRef<HTMLUListElement>(null);
+  const [activeIndex, setActiveIndex] = useState(0);
 
   const handleClose = () => {
     setQuery("");
+    setActiveIndex(0);
     onClose();
   };
 
@@ -70,7 +73,12 @@ export function GlassCommandPalette({
             <input
               type="search"
               value={query}
-              onChange={(e) => setQuery(e.target.value)}
+              onChange={(e) => { setQuery(e.target.value); setActiveIndex(0); }}
+              onKeyDown={(e) => {
+                if (e.key === "ArrowDown" || e.key === "ArrowUp") { e.preventDefault(); const next = (activeIndex + (e.key === "ArrowDown" ? 1 : -1) + filtered.length) % filtered.length; setActiveIndex(next); listRef.current?.children[next]?.scrollIntoView({block:"nearest"}); }
+                if (e.key === "Enter" && filtered[activeIndex]) { e.preventDefault(); handleClose(); router.push(filtered[activeIndex].href); }
+              }}
+              role="combobox" aria-expanded={open} aria-controls="command-results" aria-autocomplete="list" aria-activedescendant={filtered[activeIndex] ? `command-${activeIndex}` : undefined}
               placeholder="Search modules, workflows, or views..."
               aria-label="Search platform commands"
               autoFocus
@@ -79,11 +87,11 @@ export function GlassCommandPalette({
           </div>
         </search>
 
-        <ul className="space-y-1 max-h-72 overflow-y-auto">
-          {filtered.map((item) => {
+        <ul id="command-results" role="listbox" ref={listRef} className="space-y-1 max-h-72 overflow-y-auto">
+          {filtered.map((item, index) => {
             const Icon = item.icon;
             return (
-              <li key={item.href}>
+              <li key={item.href} id={`command-${index}`} role="option" aria-selected={index === activeIndex} className={index === activeIndex ? "bg-white/5 rounded-lg" : ""}>
                 <button
                   type="button"
                   onClick={() => {

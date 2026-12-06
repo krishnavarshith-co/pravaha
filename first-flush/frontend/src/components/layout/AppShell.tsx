@@ -1,5 +1,6 @@
 "use client";
 
+import { PravahaBrand, FlowLoader } from "@/components/brand/PravahaBrand";
 import React, { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
@@ -13,7 +14,6 @@ import {
   CloudLightning,
   CloudRain,
   Command,
-  Droplets,
   Eye,
   LayoutDashboard,
   LogOut,
@@ -30,7 +30,7 @@ import { cn } from "@/lib/utils";
 import { GlassCommandPalette } from "@/components/ui/GlassCommandPalette";
 
 export const APP_NAV_ITEMS = [
-  { href: "/dashboard", label: "Overview", icon: LayoutDashboard },
+  { href: "/dashboard", label: "Command Center", icon: LayoutDashboard },
   { href: "/digital-twin", label: "Digital Twin", icon: Map },
   { href: "/daily-monitoring", label: "Daily Monitoring", icon: Eye },
   { href: "/forecast-intelligence", label: "Forecast Intelligence", icon: CloudRain },
@@ -57,24 +57,12 @@ export function GlassSidebar({
   return (
     <div className="h-full flex flex-col glass-sidebar">
       <div className="flex items-center justify-between gap-3 px-4 h-16 border-b border-white/10">
-        <Link
+        <Link prefetch={false}
           href="/dashboard"
           onClick={onNavigate}
           className="flex items-center gap-3 min-w-0 group"
         >
-          <div className="w-8 h-8 rounded-xl bg-gradient-to-br from-emerald-aqua to-sea-glass flex items-center justify-center shrink-0">
-            <Droplets className="w-4 h-4 text-obsidian" aria-hidden="true" />
-          </div>
-          {!collapsed && (
-            <div className="min-w-0">
-              <span className="text-sm font-semibold text-soft-ivory block truncate">
-                FIRST FLUSH
-              </span>
-              <span className="text-[10px] text-emerald-aqua uppercase tracking-wider block">
-                Nxt Step Innovators
-              </span>
-            </div>
-          )}
+          <PravahaBrand compact={collapsed}/>
         </Link>
       </div>
 
@@ -83,11 +71,13 @@ export function GlassSidebar({
           const active = pathname === item.href || pathname.startsWith(`${item.href}/`);
           const Icon = item.icon;
           return (
-            <Link
+            <Link prefetch={false}
               key={item.href}
               href={item.href}
               onClick={onNavigate}
               title={collapsed ? item.label : undefined}
+              aria-label={collapsed ? item.label : undefined}
+              aria-current={active ? "page" : undefined}
               className={cn(
                 "relative flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium transition-all duration-200",
                 active
@@ -106,9 +96,9 @@ export function GlassSidebar({
       </nav>
 
       <div className="border-t border-white/10 p-3 space-y-2">
-        {!collapsed && <Link href="/image-credits" className="block px-2 text-[10px] text-muted-silver hover:text-soft-ivory">Context photography · credits</Link>}
+        {!collapsed && <Link prefetch={false} href="/image-credits" className="block px-2 text-[10px] text-muted-silver hover:text-soft-ivory">Context photography · credits</Link>}
         {user && (
-          <Link
+          <Link prefetch={false}
             href="/profile"
             onClick={onNavigate}
             className="flex items-center gap-3 px-2.5 py-2 rounded-xl hover:bg-white/5 transition-colors"
@@ -205,7 +195,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         const hasRain = (data?.rain_events_count ?? 0) > 0;
         const src = data?.data_freshness?.forecast_is_demo
           ? "Demo Scenario"
-          : data?.data_freshness?.forecast_source || "Open-Meteo";
+          : data?.data_freshness?.forecast_source || "Unavailable";
         setStatusMeta({
           mode:
             pathname === "/unexpected-rainfall"
@@ -219,19 +209,12 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           pendingRequests: data?.pending_requests ?? 0,
         });
       })
-      .catch(() => {});
+      .catch(() => setStatusMeta({ mode: "Status unavailable", forecastSource: "Unavailable", pendingRequests: 0 }));
   }, [isAuthenticated, pathname]);
 
   if (isLoading) {
     return (
-      <div className="min-h-screen bg-obsidian flex items-center justify-center">
-        <div className="flex flex-col items-center gap-3">
-          <div className="w-10 h-10 rounded-full border-2 border-emerald-aqua/25 border-t-emerald-aqua animate-spin" />
-          <p className="text-xs text-muted-silver tracking-wider uppercase">
-            Verifying session…
-          </p>
-        </div>
-      </div>
+      <div className="loading-screen"><FlowLoader label="Verifying your session"/></div>
     );
   }
 
@@ -243,6 +226,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
   return (
     <div className="app-shell min-h-screen bg-obsidian text-soft-ivory" data-page={pathname.slice(1)}>
+      <a className="skip-link" href="#main-content">Skip to content</a>
       {/* Desktop Fixed Collapsible Sidebar */}
       <aside
         className={cn(
@@ -275,8 +259,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               <Menu className="w-5 h-5" />
             </button>
             <nav aria-label="Breadcrumb" className="flex items-center gap-2 text-xs md:text-sm min-w-0">
-              <Link href="/dashboard" className="text-muted-silver hover:text-soft-ivory">
-                First Flush
+              <Link prefetch={false} href="/dashboard" className="text-muted-silver hover:text-soft-ivory">
+                PRAVAHA
               </Link>
               <span className="text-muted-silver/50">/</span>
               <span className="font-medium text-soft-ivory truncate">{breadcrumbLabel}</span>
@@ -341,7 +325,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                   <p className="text-xs text-muted-silver leading-relaxed">
                     {statusMeta.pendingRequests} active or pending workflow request(s) in queue.
                   </p>
-                  <Link
+                  <Link prefetch={false}
                     href="/requests"
                     onClick={() => setNotifOpen(false)}
                     className="block text-xs text-emerald-aqua hover:underline"
@@ -353,7 +337,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             </div>
 
             {user && (
-              <Link
+              <Link prefetch={false}
                 href="/profile"
                 className="hidden sm:flex items-center gap-2 pl-2 pr-3 py-1 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 transition-colors"
               >
@@ -368,7 +352,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           </div>
         </header>
 
-        <main className="operational-main flex-1 min-w-0">{children}</main>
+        <main id="main-content" className="operational-main flex-1 min-w-0"><div key={pathname} className="page-arrival">{children}</div></main>
       </div>
 
       {/* Mobile Navigation Drawer (<dialog>) */}

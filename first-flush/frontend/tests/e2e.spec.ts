@@ -21,6 +21,7 @@ test.describe("First Flush End-to-End Platform QA", () => {
     await expect(page.getByText("Krishna Varshith K").first()).toBeVisible();
     await expect(page.getByText("Sadhvi Sakinala").first()).toBeVisible();
     await expect(page.getByText("Veda").first()).toBeVisible();
+    await expect(page.locator(".hero-scene canvas")).toHaveAttribute("data-facade-ready", "true", {timeout: 30_000});
     await page.waitForTimeout(800);
     await page.screenshot({ path: path.join(SCREENSHOT_DIR, "landing-desktop.png") });
 
@@ -57,11 +58,15 @@ test.describe("First Flush End-to-End Platform QA", () => {
     // Session survives reload
     await page.reload();
     await expect(page).toHaveURL(/\/dashboard/);
+    await expect(page.getByRole("heading", { name: /Command Center/i })).toBeVisible();
+    await expect(page.locator("main .skeleton")).toHaveCount(0);
 
     // Authenticated user visiting "/" or "/sign-in" or "/sign-up" is server-redirected to "/dashboard"
     for (const blocked of ["/", "/sign-in", "/sign-up"]) {
       await page.goto(blocked);
       await expect(page).toHaveURL(/\/dashboard/);
+      await expect(page.getByRole("heading", { name: /Command Center/i })).toBeVisible();
+      await expect(page.locator("main .skeleton")).toHaveCount(0);
     }
 
     // Digital Twin: GeoJSON + Topology + Recalculate scenario

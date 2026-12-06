@@ -16,7 +16,7 @@ export default function ImpactPage() {
             Measuring what actually happened—not hypothetical tonnage.
           </h1>
           <p className="text-muted-silver text-lg leading-relaxed">
-            First Flush enforces strict separation across four operational concepts so municipal teams
+            PRAVAHA enforces strict separation across four operational concepts so municipal teams
             and recycling partners maintain trustworthy records.
           </p>
         </div>
@@ -63,7 +63,7 @@ export default function ImpactPage() {
           </p>
         </GlassPanel>
 
-        <Link href="/sign-in" className="btn-primary inline-flex">
+        <Link prefetch={false} href="/sign-in" className="btn-primary inline-flex">
           Open Recovery & Analytics Workspace <ArrowRight className="w-4 h-4" />
         </Link>
       </main>

@@ -4,14 +4,8 @@ const nextConfig: NextConfig = {
   images: {
     unoptimized: true,
   },
-  turbopack: {
-    rules: {
-      "*.css": {
-        loaders: ["@tailwindcss/turbopack"],
-        as: "*.css",
-      },
-    },
-  },
+  outputFileTracingRoot: process.cwd(),
+  turbopack: { root: process.cwd() },
 };
 
 export default nextConfig;

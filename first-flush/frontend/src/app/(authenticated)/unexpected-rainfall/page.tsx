@@ -1,5 +1,6 @@
 "use client";
 
+import { DataUnavailable } from "@/components/ui/DataUnavailable";
 import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import { AlertTriangle, CheckCircle2, CloudLightning, ShieldAlert } from "lucide-react";
@@ -12,6 +13,7 @@ import { GlassPanel, PageSkeleton, RiskStatusBadge } from "@/components/ui/Liqui
 export default function UnexpectedRainfallPage() {
   const [events, setEvents] = useState<RainEvent[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState("");
   const [triggering, setTriggering] = useState(false);
   const [lastOutcome, setLastOutcome] = useState<UnexpectedRainfallResult | null>(null);
 
@@ -36,7 +38,7 @@ export default function UnexpectedRainfallPage() {
         if (active) setEvents(list);
       })
       .catch((err: unknown) => {
-        if (active) toast.error(getErrorMessage(err, "Failed to load rain events"));
+        if (active) { setLoadError(getErrorMessage(err, "Failed to load rain events")); toast.error(getErrorMessage(err, "Failed to load rain events")); }
       })
       .finally(() => {
         if (active) setLoading(false);
@@ -74,6 +76,7 @@ export default function UnexpectedRainfallPage() {
   };
 
   if (loading) return <PageSkeleton />;
+  if (loadError) return <DataUnavailable message={loadError}/>;
 
   return (
     <div className="p-4 md:p-6 lg:p-8 max-w-7xl mx-auto space-y-6">
@@ -228,7 +231,7 @@ export default function UnexpectedRainfallPage() {
                       <CheckCircle2 className="w-4 h-4" />
                       Auto-Generated Post-Rainfall Requests ({lastOutcome.generated_requests.length})
                     </span>
-                    <Link href="/requests" className="text-emerald-aqua hover:underline">
+                    <Link prefetch={false} href="/requests" className="text-emerald-aqua hover:underline">
                       Open Requests Queue →
                     </Link>
                   </div>

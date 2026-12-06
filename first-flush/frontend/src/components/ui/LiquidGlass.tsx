@@ -47,7 +47,7 @@ export function GlassMetricCard({
   className?: string;
 }) {
   const provenanceLabels: Record<string, { text: string; cls: string }> = {
-    persisted: { text: "Persisted DB", cls: "bg-emerald-aqua/10 text-emerald-aqua border-emerald-aqua/20" },
+    persisted: { text: "Recorded", cls: "bg-emerald-aqua/10 text-emerald-aqua border-emerald-aqua/20" },
     simulated: { text: "Simulated", cls: "bg-champagne/10 text-champagne border-champagne/20" },
     forecast: { text: "Forecast", cls: "bg-sea-glass/10 text-sea-glass border-sea-glass/20" },
     observed: { text: "Observed", cls: "bg-emerald-aqua/15 text-soft-ivory border-emerald-aqua/30" },
@@ -55,17 +55,17 @@ export function GlassMetricCard({
   const badge = provenance ? provenanceLabels[provenance] : null;
 
   return (
-    <GlassPanel className={cn("group relative overflow-hidden", className)}>
+    <GlassPanel className={cn("metric-card group relative overflow-hidden", className)}>
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0 space-y-1.5">
           <div className="flex items-center gap-2 flex-wrap">
-            <p className="text-xs font-medium uppercase tracking-wider text-muted-silver">
+            <p className="metric-label text-xs font-medium text-muted-silver">
               {title}
             </p>
             {badge && (
               <span
                 className={cn(
-                  "text-[10px] font-medium px-2 py-0.5 rounded-full border",
+                  "metric-provenance text-[10px] font-medium px-2 py-0.5 rounded-full border",
                   badge.cls
                 )}
               >
@@ -73,7 +73,7 @@ export function GlassMetricCard({
               </span>
             )}
           </div>
-          <p className="text-2xl md:text-3xl font-semibold text-soft-ivory tracking-tight tabular-nums">
+          <p className="metric-value text-2xl md:text-3xl font-semibold text-soft-ivory tracking-tight tabular-nums">
             {value}
           </p>
           {subtitle && (
@@ -81,7 +81,7 @@ export function GlassMetricCard({
           )}
         </div>
         {icon && (
-          <div className="w-10 h-10 rounded-xl bg-emerald-aqua/10 border border-emerald-aqua/20 flex items-center justify-center text-emerald-aqua shrink-0 group-hover:bg-emerald-aqua/15 transition-colors">
+          <div className="metric-icon w-10 h-10 rounded-xl bg-emerald-aqua/10 border border-emerald-aqua/20 flex items-center justify-center text-emerald-aqua shrink-0 group-hover:bg-emerald-aqua/15 transition-colors">
             {icon}
           </div>
         )}

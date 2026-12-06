@@ -1,8 +1,9 @@
 "use client";
 
+import { DataUnavailable } from "@/components/ui/DataUnavailable";
 import React, { useEffect, useMemo, useState } from "react";
 import dynamic from "next/dynamic";
-import { AlertTriangle, GitFork, Info, Layers, Map as MapIcon, RefreshCw, Sliders, Maximize2, Minimize2, X, Search } from "lucide-react";
+import { AlertTriangle, GitFork, Info, Box, Layers, Map as MapIcon, RefreshCw, Sliders, Maximize2, Minimize2, X, Search } from "lucide-react";
 import toast from "react-hot-toast";
 import { api } from "@/lib/api";
 import type { MonitoringLocation, Observation, RiskAssessment } from "@/lib/types";
@@ -12,6 +13,8 @@ import {
   PageSkeleton,
   RiskStatusBadge,
 } from "@/components/ui/LiquidGlass";
+
+const TwinDiorama = dynamic(() => import("@/components/three/CatchmentDigitalTwin3D"), { ssr: false, loading: () => <PageSkeleton/> });
 
 const DigitalTwinMap = dynamic(() => import("@/components/maps/DigitalTwinMap"), {
   ssr: false,
@@ -27,8 +30,9 @@ export default function DigitalTwinPage() {
   const [risks, setRisks] = useState<Map<string, RiskAssessment>>(new Map());
   const [observations, setObservations] = useState<Observation[]>([]);
   const [selected, setSelected] = useState<MonitoringLocation | null>(null);
-  const [viewMode, setViewMode] = useState<"map" | "topology">("map");
+  const [viewMode, setViewMode] = useState<"map" | "topology" | "3d">("map");
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState("");
   const [computing, setComputing] = useState(false);
   const [immersive, setImmersive] = useState(true);
   const [showControls, setShowControls] = useState(true);
@@ -46,7 +50,6 @@ export default function DigitalTwinPage() {
   const [includeDryDays, setIncludeDryDays] = useState(true);
 
   useEffect(() => {
-    if (window.innerWidth < 768) { setShowControls(false); setShowDetails(false); setShowLabels(false); }
     const init = async () => {
       try {
         const [locs, latestRisks, obsList] = await Promise.all([
@@ -54,6 +57,7 @@ export default function DigitalTwinPage() {
           api.getLatestRisks().catch(() => []),
           api.getObservations({ limit: 30 }).catch(() => []),
         ]);
+        if (window.innerWidth < 768) { setShowControls(false); setShowDetails(false); setShowLabels(false); }
         setLocations(locs);
         const rMap = new Map<string, RiskAssessment>();
         latestRisks.forEach((r) => rMap.set(r.location_id, r));
@@ -62,6 +66,7 @@ export default function DigitalTwinPage() {
         const firstMonitored = locs.find((l) => l.is_monitored) || locs[0];
         if (firstMonitored) setSelected(firstMonitored);
       } catch (err: unknown) {
+        setLoadError(getErrorMessage(err, "Failed to load Digital Twin"));
         toast.error(getErrorMessage(err, "Failed to load Digital Twin"));
       } finally {
         setLoading(false);
@@ -102,6 +107,7 @@ export default function DigitalTwinPage() {
   };
 
   if (loading) return <PageSkeleton />;
+  if (loadError) return <DataUnavailable message={loadError}/>;
 
   const selectedRisk = selected ? risks.get(selected.id) : undefined;
   const selectedObs = selected
@@ -111,19 +117,21 @@ export default function DigitalTwinPage() {
   return (
     <div className={`twin-workspace ${immersive ? "is-immersive" : "is-standard"}`}>
       <header className="twin-heading">
-        <div><p className="eyebrow">MUMBAI / ENVIRONMENTAL INTELLIGENCE</p><h1>Catchment Digital Twin</h1><p>{viewMode === "map" ? "Geographic context · Mumbai coastline" : "Conceptual catchment · directional connectivity"}</p></div>
+        <div><p className="eyebrow">MUMBAI / ENVIRONMENTAL INTELLIGENCE</p><h1>Catchment Digital Twin</h1><p>{viewMode === "map" ? "Geographic context · Mumbai coastline" : viewMode === "3d" ? "Interactive coastal district · illustrative inputs, not field measurements" : "Conceptual catchment · directional connectivity"}</p></div>
         <div className="twin-view-switch glass-panel">
+          <button aria-pressed={viewMode === "3d"} onClick={() => setViewMode("3d")}><Box size={16}/> 3D Environment</button>
           <button aria-pressed={viewMode === "map"} onClick={() => setViewMode("map")}><MapIcon size={16}/> Geographic Context</button>
           <button aria-pressed={viewMode === "topology"} onClick={() => setViewMode("topology")}><GitFork size={16}/> Network Topology</button>
           <button onClick={() => setImmersive(!immersive)} aria-label={immersive ? "Exit immersive view" : "Enter immersive view"}>{immersive ? <Minimize2 size={17}/> : <Maximize2 size={17}/>}</button>
         </div>
       </header>
-      <div className="twin-panel-toggles">
+      <div className={`twin-panel-toggles ${viewMode === "3d" ? "panel-hidden" : ""}`}>
         <button className="btn-secondary" aria-expanded={showControls} onClick={() => { setShowControls(!showControls); if (window.innerWidth < 768) setShowDetails(false); }}><Layers size={16}/> Layers & scenario</button>
         <button className="btn-secondary" aria-expanded={showDetails} onClick={() => { setShowDetails(!showDetails); if (window.innerWidth < 768) setShowControls(false); }}>Site details</button>
       </div>
+      {viewMode === "3d" && <div className="twin-diorama-stage"><TwinDiorama embedded/></div>}
       {/* Main Grid */}
-      <div className="twin-body">
+      <div className={`twin-body ${viewMode === "3d" ? "panel-hidden" : ""}`}>
         <div className="twin-map-wrap">
           <GlassPanel variant="elevated" noPadding className="twin-map-panel">
             <div className="twin-canvas">

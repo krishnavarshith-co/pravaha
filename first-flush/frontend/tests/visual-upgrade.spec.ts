@@ -68,7 +68,7 @@ test("Cinematic hero retains viewport height and usable navigation with reduced 
     await page.setViewportSize(viewport);
     await page.goto("/");
     await expect(page.getByRole("heading",{name:/Predict the Storm/})).toBeVisible();
-    expect(await page.locator(".cinematic-hero").evaluate(el=>el.clientHeight)).toBeGreaterThanOrEqual(viewport.height);
+    expect(await page.locator(".cinematic-hero:visible").evaluate(el=>el.clientHeight)).toBeGreaterThanOrEqual(viewport.height);
     expect(await page.evaluate(()=>document.documentElement.scrollWidth <= innerWidth)).toBeTruthy();
   }
   await page.getByRole("button",{name:"Open navigation menu"}).click();

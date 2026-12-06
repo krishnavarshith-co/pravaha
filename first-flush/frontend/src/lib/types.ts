@@ -212,6 +212,7 @@ export interface RainClockStrategyItem {
 }
 
 export interface RainClockPlan {
+  plan_token?: string;
   assignments: Array<{ team_id: string; tasks: RainClockTask[]; elapsed_min: number }>;
   unassigned: Array<{
     location: { name?: string; location_id?: string; risk_category?: string; risk_score?: number | null };

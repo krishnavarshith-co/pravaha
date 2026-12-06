@@ -240,3 +240,27 @@ async def test_end_to_end_api_workflows():
         assert unexp_res.status_code == 200
         assert "ACTIVE_DRAIN_ENTRY_SUSPENDED" in unexp_res.json()["safety_protocol"]
         assert len(unexp_res.json()["generated_requests"]) >= 1
+
+@pytest.mark.asyncio
+async def test_rainclock_signed_dispatch_rejects_tampering_replay_and_overlap():
+    await init_db()
+    await seed_initial_data()
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+        login = await client.post("/api/auth/login", json={"email": "admin@firstflush.demo", "password": "Admin@123456"})
+        headers = {"Authorization": f"Bearer {login.json()['access_token']}"}
+        inputs = {"rainfall_start_time": (datetime.utcnow() + timedelta(hours=5)).isoformat(), "num_teams": 2}
+        plan = (await client.post("/api/rainclock/plan", json=inputs, headers=headers)).json()
+        assert (await client.get("/api/auth/me", headers={"Authorization": f"Bearer {plan['plan_token']}"})).status_code == 401
+        tasks = [task for crew in plan["assignments"] for task in crew["tasks"]]
+        payload = {"assignments": tasks, "plan_token": plan["plan_token"], "human_approved": True}
+        altered = [dict(task) for task in tasks]
+        altered[0]["team_id"] = "tampered"
+        assert (await client.post("/api/rainclock/dispatch", json={**payload, "assignments": altered}, headers=headers)).status_code == 400
+        assert (await client.post("/api/rainclock/dispatch", json={**payload, "human_approved": False}, headers=headers)).status_code == 400
+        assert (await client.post("/api/rainclock/dispatch", json=payload, headers=headers)).status_code == 200
+        assert (await client.post("/api/rainclock/dispatch", json=payload, headers=headers)).status_code == 409
+        second = (await client.post("/api/rainclock/plan", json=inputs, headers=headers)).json()
+        second_payload = {"assignments": [t for crew in second["assignments"] for t in crew["tasks"]], "plan_token": second["plan_token"], "human_approved": True}
+        assert (await client.post("/api/rainclock/dispatch", json=second_payload, headers=headers)).status_code == 409
+        locked = (await client.post("/api/rainclock/plan", json={**inputs, "rainfall_active": True}, headers=headers)).json()
+        assert (await client.post("/api/rainclock/dispatch", json={"assignments": [], "plan_token": locked["plan_token"], "human_approved": True}, headers=headers)).status_code == 400

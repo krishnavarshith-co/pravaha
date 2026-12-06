@@ -1,8 +1,9 @@
 "use client";
 
+import { FlowMark } from "@/components/brand/PravahaBrand";
 import React, { useState } from "react";
 import Link from "next/link";
-import { ArrowLeft, Droplets, Info } from "lucide-react";
+import { ArrowLeft, Info } from "lucide-react";
 import { api } from "@/lib/api";
 import { getErrorMessage } from "@/lib/utils";
 
@@ -29,10 +30,10 @@ export default function ForgotPasswordPage() {
     <div className="min-h-screen bg-obsidian text-soft-ivory flex items-center justify-center p-6">
       <div className="w-full max-w-md glass-panel-elevated p-6 sm:p-8 space-y-6">
         <div className="flex items-center justify-between">
-          <Link href="/sign-in" className="inline-flex items-center gap-2 text-xs text-muted-silver hover:text-soft-ivory">
+          <Link prefetch={false} href="/sign-in" className="inline-flex items-center gap-2 text-xs text-muted-silver hover:text-soft-ivory">
             <ArrowLeft className="w-3.5 h-3.5" /> Back to Sign In
           </Link>
-          <Droplets className="w-5 h-5 text-emerald-aqua" />
+          <FlowMark className="w-5 h-5 text-emerald-aqua" />
         </div>
 
         <div>

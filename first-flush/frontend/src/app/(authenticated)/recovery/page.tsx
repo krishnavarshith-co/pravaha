@@ -1,6 +1,8 @@
 "use client";
 
-import React, { useCallback, useEffect, useState } from "react";
+import { PravahaBrand } from "@/components/brand/PravahaBrand";
+import { DataUnavailable } from "@/components/ui/DataUnavailable";
+import React, { useCallback, useEffect, useState, useRef } from "react";
 import QRCode from "qrcode";
 import {
   CheckCircle2,
@@ -23,6 +25,9 @@ export default function RecoveryPage() {
   const [records, setRecords] = useState<RecoveryRecord[]>([]);
   const [locations, setLocations] = useState<MonitoringLocation[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState("");
+  const [busy, setBusy] = useState(false);
+  const actionLock = useRef(false);
 
   const [createOpen, setCreateOpen] = useState(false);
   const [selectedRec, setSelectedRec] = useState<RecoveryRecord | null>(null);
@@ -60,7 +65,7 @@ export default function RecoveryPage() {
         }
       })
       .catch((err: unknown) => {
-        if (active) toast.error(getErrorMessage(err, "Failed to load recovery records"));
+        if (active) { setLoadError(getErrorMessage(err, "Failed to load recovery records")); toast.error(getErrorMessage(err, "Failed to load recovery records")); }
       })
       .finally(() => {
         if (active) setLoading(false);
@@ -99,6 +104,8 @@ export default function RecoveryPage() {
       toast.error("Please enter a valid positive measured weight in kg.");
       return;
     }
+    if (actionLock.current) return;
+    actionLock.current = true; setBusy(true);
     try {
       const created = await api.createRecovery({
         location_id: newForm.location_id,
@@ -117,11 +124,13 @@ export default function RecoveryPage() {
       await load();
     } catch (err: unknown) {
       toast.error(getErrorMessage(err, "Creation failed"));
-    }
+    } finally { actionLock.current = false; setBusy(false); }
   };
 
   const handleUploadEvidence = async () => {
     if (!selectedRec || !evidenceFile) return;
+    if (actionLock.current) return;
+    actionLock.current = true; setBusy(true);
     try {
       await api.uploadRecoveryEvidence(selectedRec.id, evidenceFile);
       toast.success("Photographic evidence attached");
@@ -131,10 +140,12 @@ export default function RecoveryPage() {
       setSelectedRec(recs.find((r) => r.id === selectedRec.id) || null);
     } catch (err: unknown) {
       toast.error(getErrorMessage(err, "Evidence upload failed"));
-    }
+    } finally { actionLock.current = false; setBusy(false); }
   };
 
   const handleVerify = async (recId: string) => {
+    if (actionLock.current) return;
+    actionLock.current = true; setBusy(true);
     try {
       const updated = await api.verifyRecovery(recId);
       toast.success("Recovery record verified");
@@ -142,7 +153,7 @@ export default function RecoveryPage() {
       await load();
     } catch (err: unknown) {
       toast.error(getErrorMessage(err, "Verification failed"));
-    }
+    } finally { actionLock.current = false; setBusy(false); }
   };
 
   const handlePartnerAccept = async (recId: string) => {
@@ -150,6 +161,8 @@ export default function RecoveryPage() {
       toast.error("Enter a valid transfer receipt reference.");
       return;
     }
+    if (actionLock.current) return;
+    actionLock.current = true; setBusy(true);
     try {
       const updated = await api.partnerAcceptRecovery(recId, {
         transfer_destination: transferDest || selectedRec?.transfer_destination,
@@ -160,10 +173,11 @@ export default function RecoveryPage() {
       await load();
     } catch (err: unknown) {
       toast.error(getErrorMessage(err, "Partner acceptance failed"));
-    }
+    } finally { actionLock.current = false; setBusy(false); }
   };
 
   if (loading) return <PageSkeleton />;
+  if (loadError) return <DataUnavailable message={loadError}/>;
 
   const locMap = new Map(locations.map((l) => [l.id, l]));
   const canVerify = user?.role === "admin" || user?.role === "analyst";
@@ -324,7 +338,7 @@ export default function RecoveryPage() {
           </div>
           <div className="flex justify-end gap-3 pt-2">
             <button type="button" onClick={() => setCreateOpen(false)} className="btn-secondary text-sm">Cancel</button>
-            <button type="submit" className="btn-primary text-sm">Save Recovery Batch</button>
+            <button type="submit" disabled={busy} className="btn-primary text-sm">Save Recovery Batch</button>
           </div>
         </form>
       </GlassModal>
@@ -337,7 +351,17 @@ export default function RecoveryPage() {
         subtitle={`Measured Weight: ${formatWeight(selectedRec?.measured_weight_kg)}`}
       >
         {selectedRec && (
-          <div className="space-y-5 text-sm">
+          <div className="recovery-passport space-y-5 text-sm">
+            <div className="passport-heading"><PravahaBrand/><span className="eyebrow">Recovery passport</span></div>
+            <dl className="passport-facts">
+              <div><dt>Collection location</dt><dd>{locations.find(l=>l.id===selectedRec.location_id)?.name || selectedRec.location_id}</dd></div>
+              <div><dt>Collection timestamp</dt><dd>{formatDateTime(selectedRec.collection_date)}</dd></div>
+              <div><dt>Measured plastic weight</dt><dd className="font-mono text-xl text-champagne">{formatWeight(selectedRec.measured_weight_kg)}</dd></div>
+              <div><dt>Linked intervention</dt><dd>{selectedRec.request_id || "Not linked"}</dd></div>
+              <div><dt>Recovery partner / destination</dt><dd>{selectedRec.transfer_destination || "Not recorded"}</dd></div>
+              <div><dt>Handoff receipt</dt><dd>{selectedRec.receipt_reference || "Awaiting evidence"}</dd></div>
+            </dl>
+            <p className="text-xs text-muted-silver">The QR code identifies this record. Verification requires supporting evidence; a QR code alone does not establish physical recovery.</p>
             <div className="flex flex-col sm:flex-row gap-4 items-center p-4 rounded-xl bg-obsidian/60 border border-white/10">
               {qrDataUrl && (
                 <img
@@ -386,7 +410,7 @@ export default function RecoveryPage() {
                 </label>
                 <button
                   type="button"
-                  disabled={!evidenceFile}
+                  disabled={busy || !evidenceFile}
                   onClick={handleUploadEvidence}
                   className="btn-secondary text-xs py-2 px-3 min-h-[38px]"
                 >
@@ -406,7 +430,7 @@ export default function RecoveryPage() {
                 </p>
                 <button
                   type="button"
-                  disabled={!canVerify}
+                  disabled={busy || !canVerify}
                   onClick={() => handleVerify(selectedRec.id)}
                   className="btn-primary text-xs py-2 px-4 min-h-[38px]"
                 >
@@ -426,6 +450,7 @@ export default function RecoveryPage() {
                     type="text"
                     value={transferDest}
                     onChange={(e) => setTransferDest(e.target.value)}
+                    aria-label="Transfer destination"
                     placeholder="Transfer destination"
                     className="glass-input px-3 py-2 text-xs min-h-[38px]"
                   />
@@ -433,13 +458,14 @@ export default function RecoveryPage() {
                     type="text"
                     value={receiptRef}
                     onChange={(e) => setReceiptRef(e.target.value)}
+                    aria-label="Handoff receipt reference"
                     placeholder="Receipt reference (e.g. MRF-2026-01)"
                     className="glass-input px-3 py-2 text-xs min-h-[38px]"
                   />
                 </div>
                 <button
                   type="button"
-                  disabled={!canVerify}
+                  disabled={busy || !canVerify}
                   onClick={() => handlePartnerAccept(selectedRec.id)}
                   className="btn-primary text-xs py-2 px-4 min-h-[38px]"
                 >

@@ -92,10 +92,10 @@ export default function MethodologyPage() {
         </GlassPanel>
 
         <div className="flex gap-4">
-          <Link href="/sign-in" className="btn-primary">
+          <Link prefetch={false} href="/sign-in" className="btn-primary">
             Test Live Engine <ArrowRight className="w-4 h-4" />
           </Link>
-          <Link href="/" className="btn-secondary">
+          <Link prefetch={false} href="/" className="btn-secondary">
             Back to Home
           </Link>
         </div>

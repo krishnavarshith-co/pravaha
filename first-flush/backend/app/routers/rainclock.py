@@ -1,17 +1,38 @@
-from datetime import datetime
+from datetime import datetime, timedelta, timezone
+import hashlib
+import hmac
+import asyncio
+import json
 import uuid
 
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy import desc, select
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.exc import IntegrityError
+from jose import JWTError, jwt
+from app.config import get_settings
 
 from app.auth import get_current_user, require_role
 from app.database import get_db
-from app.models import AuditLog, MonitoringLocation, Request, RiskAssessment, User
+from app.models import AuditLog, MonitoringLocation, Request, RiskAssessment, User, RainEvent
 from app.rainclock import schedule_interventions
 from app.schemas import RainClockDispatchInput, RainClockInput
 
 router = APIRouter(prefix="/api/rainclock", tags=["rainclock"])
+_dispatch_lock = asyncio.Lock()
+
+def _plan_key() -> bytes:
+    # Domain separation: a planning token must never authenticate as a session JWT.
+    return hmac.new(get_settings().SECRET_KEY.encode(), b"pravaha/rainclock/plan/v1", hashlib.sha256).digest()
+
+
+def _task_hash(tasks: list[dict]) -> str:
+    return hashlib.sha256(json.dumps(tasks, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
+
+
+def _utc(value: str) -> datetime:
+    parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
+    return parsed.astimezone(timezone.utc).replace(tzinfo=None) if parsed.tzinfo else parsed
 
 
 @router.post("/plan")
@@ -57,7 +78,7 @@ async def compute_plan(
             entry.update(overrides_map[loc.location_id])
         location_inputs.append(entry)
 
-    return schedule_interventions(
+    plan = schedule_interventions(
         locations=location_inputs,
         rainfall_start=data.rainfall_start_time,
         num_teams=data.num_teams,
@@ -66,6 +87,18 @@ async def compute_plan(
         travel_time_min=data.travel_time_min,
         rainfall_active=data.rainfall_active,
     )
+    tasks = [task for team in plan["assignments"] for task in team["tasks"]]
+    settings = get_settings()
+    now = datetime.now(timezone.utc)
+    plan["plan_token"] = jwt.encode({
+        "purpose": "rainclock_dispatch", "sub": current_user.id,
+        "jti": str(uuid.uuid4()), "exp": now + timedelta(minutes=10),
+        "task_hash": _task_hash(tasks), "rainfall_active": data.rainfall_active,
+        "rainfall_start": data.rainfall_start_time.isoformat(),
+        "safety_buffer_minutes": plan["safety_buffer_minutes"],
+    }, _plan_key(), algorithm=settings.ALGORITHM)
+    return plan
+
 
 
 @router.post("/dispatch")
@@ -74,11 +107,74 @@ async def dispatch_approved_plan(
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(require_role("admin", "analyst")),
 ):
+    # Serialize crew-reservation checks and commits within this local service process.
+    async with _dispatch_lock:
+        return await _dispatch_plan(data, db, current_user)
+
+
+async def _dispatch_plan(data: RainClockDispatchInput, db: AsyncSession, current_user: User):
     if not data.human_approved:
         raise HTTPException(
             status_code=400,
             detail="Human approval confirmation is required before dispatching field tasks.",
         )
+
+    settings = get_settings()
+    try:
+        claims = jwt.decode(data.plan_token or "", _plan_key(), algorithms=[settings.ALGORITHM])
+    except JWTError:
+        raise HTTPException(400, "Recompute the plan before dispatch: approval token is missing, invalid, or expired.")
+    if claims.get("purpose") != "rainclock_dispatch" or claims.get("sub") != current_user.id:
+        raise HTTPException(403, "This plan was not computed for the approving account.")
+    if claims.get("task_hash") != _task_hash(data.assignments):
+        raise HTTPException(400, "Assignments differ from the server-computed plan. Recompute before approval.")
+    if claims.get("rainfall_active") or not data.assignments:
+        raise HTTPException(400, "No safe pre-rain assignments are available for dispatch.")
+
+    now = datetime.utcnow()
+    audit_id = str(uuid.uuid5(uuid.NAMESPACE_URL, "pravaha:rainclock:" + claims["jti"]))
+    if await db.get(AuditLog, audit_id):
+        raise HTTPException(409, "This plan has already been dispatched.")
+    rain = await db.execute(select(RainEvent).where(
+        RainEvent.is_simulated_trigger == False,
+        RainEvent.start_time <= now,
+        (RainEvent.end_time == None) | (RainEvent.end_time > now),
+    ).limit(1))
+    if rain.scalar_one_or_none():
+        raise HTTPException(409, "Observed rainfall is active. Pre-rain dispatch is blocked.")
+
+    deadline = _utc(claims["rainfall_start"]) - timedelta(minutes=claims["safety_buffer_minutes"])
+    intervals: dict[str, list[tuple[datetime, datetime]]] = {}
+    seen_locations = set()
+    for task in data.assignments:
+        start, end = _utc(task["start_time"]), _utc(task["end_time"])
+        if not task.get("feasible") or end <= start or end <= now or end > deadline:
+            raise HTTPException(409, "The intervention window is no longer safe. Recompute the plan.")
+        loc = await db.get(MonitoringLocation, task.get("location_db_id"))
+        if not loc or not loc.is_accessible or loc.id in seen_locations:
+            raise HTTPException(409, "A location is unavailable or duplicated. Recompute the plan.")
+        seen_locations.add(loc.id)
+        crew = intervals.setdefault(task["team_id"], [])
+        if any(start < other_end and other_start < end for other_start, other_end in crew):
+            raise HTTPException(409, "Overlapping crew assignments are not allowed.")
+        crew.append((start, end))
+
+    previous = await db.execute(select(AuditLog).where(
+        AuditLog.action == "rainclock_plan_dispatched",
+        AuditLog.timestamp >= now - timedelta(days=1),
+    ))
+    for audit in previous.scalars():
+        # Completed or cancelled work no longer reserves a crew.
+        active = await db.execute(select(Request.id).where(
+            Request.request_number.in_((audit.entity_id or "").split(",")),
+            Request.status.notin_(["closed", "cancelled", "rejected"]),
+        ).limit(1))
+        if not active.first():
+            continue
+        for existing in (audit.details or {}).get("assignments", []):
+            start, end = _utc(existing["start_time"]), _utc(existing["end_time"])
+            if any(start < new_end and new_start < end for new_start, new_end in intervals.get(existing["team_id"], [])):
+                raise HTTPException(409, "A crew is already assigned during this window. Review active requests.")
 
     created_requests = []
     now = datetime.utcnow()
@@ -114,13 +210,17 @@ async def dispatch_approved_plan(
 
     db.add(
         AuditLog(
-            id=str(uuid.uuid4()),
+            id=audit_id,
             user_id=current_user.id,
             action="rainclock_plan_dispatched",
             entity_type="rainclock",
             entity_id=",".join(created_requests),
-            details={"count": len(created_requests), "note": data.approval_note},
+            details={"count": len(created_requests), "note": data.approval_note, "assignments": data.assignments},
         )
     )
-    await db.commit()
+    try:
+        await db.commit()
+    except IntegrityError:
+        await db.rollback()
+        raise HTTPException(409, "This plan has already been dispatched.")
     return {"dispatched_count": len(created_requests), "request_numbers": created_requests}

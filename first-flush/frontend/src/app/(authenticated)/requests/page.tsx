@@ -1,6 +1,7 @@
 "use client";
 
-import React, { useCallback, useEffect, useMemo, useState } from "react";
+import { DataUnavailable } from "@/components/ui/DataUnavailable";
+import React, { useCallback, useEffect, useMemo, useState, useRef } from "react";
 import { ClipboardList, Plus, Search, UserCheck } from "lucide-react";
 import toast from "react-hot-toast";
 import { api } from "@/lib/api";
@@ -34,6 +35,7 @@ export default function RequestsPage() {
   const [locations, setLocations] = useState<MonitoringLocation[]>([]);
   const [users, setUsers] = useState<UserSummary[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState("");
 
   const [statusFilter, setStatusFilter] = useState("all");
   const [typeFilter, setTypeFilter] = useState("all");
@@ -49,6 +51,10 @@ export default function RequestsPage() {
     priority: "medium",
   });
   const [submitting, setSubmitting] = useState(false);
+  const [view, setView] = useState<"table" | "board">("table");
+  const [mutating, setMutating] = useState(false);
+  const mutationLock = useRef(false);
+  const [confirmTransition, setConfirmTransition] = useState<{ id:string; status:string } | null>(null);
 
   const loadAll = useCallback(async () => {
     const [reqList, locs, usrList] = await Promise.all([
@@ -77,7 +83,7 @@ export default function RequestsPage() {
         }
       })
       .catch((err: unknown) => {
-        if (active) toast.error(getErrorMessage(err, "Failed to load requests"));
+        if (active) { setLoadError(getErrorMessage(err, "Failed to load requests")); toast.error(getErrorMessage(err, "Failed to load requests")); }
       })
       .finally(() => {
         if (active) setLoading(false);
@@ -89,10 +95,12 @@ export default function RequestsPage() {
 
   const handleCreate = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (mutationLock.current) return;
     if (!newForm.location_id || !newForm.title.trim()) {
       toast.error("Please select a location and enter a title.");
       return;
     }
+    mutationLock.current = true;
     setSubmitting(true);
     try {
       await api.createRequest(newForm);
@@ -103,11 +111,14 @@ export default function RequestsPage() {
     } catch (err: unknown) {
       toast.error(getErrorMessage(err, "Failed to create request"));
     } finally {
+      mutationLock.current = false;
       setSubmitting(false);
     }
   };
 
   const handleTransition = async (reqId: string, nextStatus: string) => {
+    if (mutationLock.current) return;
+    mutationLock.current = true; setMutating(true);
     try {
       const updated = await api.updateRequest(reqId, { status: nextStatus });
       toast.success(`Status updated to ${nextStatus.replace(/_/g, " ")}`);
@@ -115,11 +126,12 @@ export default function RequestsPage() {
       await loadAll();
     } catch (err: unknown) {
       toast.error(getErrorMessage(err, "Permission or transition error"));
-    }
+    } finally { mutationLock.current = false; setMutating(false); setConfirmTransition(null); }
   };
 
   const handleAssign = async (reqId: string, userId: string) => {
-    if (!userId) return;
+    if (!userId || mutationLock.current) return;
+    mutationLock.current = true; setMutating(true);
     try {
       const updated = await api.updateRequest(reqId, { assigned_to: userId });
       toast.success("Assigned user persisted");
@@ -127,7 +139,7 @@ export default function RequestsPage() {
       await loadAll();
     } catch (err: unknown) {
       toast.error(getErrorMessage(err, "Assignment failed"));
-    }
+    } finally { mutationLock.current = false; setMutating(false); }
   };
 
   const filtered = useMemo(() => {
@@ -148,6 +160,7 @@ export default function RequestsPage() {
   }, [requests, statusFilter, typeFilter, searchQ]);
 
   if (loading) return <PageSkeleton />;
+  if (loadError) return <DataUnavailable message={loadError}/>;
 
   const locMap = new Map(locations.map((l) => [l.id, l]));
   const userMap = new Map(users.map((u) => [u.id, u]));
@@ -224,8 +237,15 @@ export default function RequestsPage() {
         />
       </GlassPanel>
 
+      <div className="flex justify-between items-center gap-4"><span className="text-sm text-muted-silver">{filtered.length} requests in this view</span><div className="flex gap-2" role="group" aria-label="Request view"><button className="btn-secondary" aria-pressed={view==="table"} onClick={()=>setView("table")}>Table</button><button className="btn-secondary" aria-pressed={view==="board"} onClick={()=>setView("board")}>Workflow board</button></div></div>
+      {view === "board" && <div className="request-board">{[
+        {title:"Intake",states:["draft","submitted","under_review"]},
+        {title:"In the field",states:["approved","assigned","in_progress"]},
+        {title:"Evidence & closure",states:["evidence_pending","verified","closed"]},
+        {title:"Deferred",states:["rejected","cancelled"]}
+      ].map(column=><section key={column.title}><h2>{column.title}<span>{filtered.filter(req=>column.states.includes(req.status)).length}</span></h2>{filtered.filter(req=>column.states.includes(req.status)).map(req=><button className="request-board-card" key={req.id} onClick={()=>setActiveReq(req)}><span className="font-mono text-xs text-muted-silver">{req.request_number}</span><strong>{req.title}</strong><p>{locMap.get(req.location_id)?.name || req.location_id}</p><div><span>{req.status.replace(/_/g," ")}</span><span className={req.priority === "critical" ? "text-risk-critical" : req.priority === "high" ? "text-risk-high" : "text-muted-silver"}>{req.priority}</span></div></button>)}{!filtered.some(req=>column.states.includes(req.status))&&<p className="text-sm text-muted-silver py-6">No requests in this stage.</p>}</section>)}</div>}
       {/* Requests Table */}
-      <GlassPanel>
+      <GlassPanel className={view === "board" ? "hidden" : ""}>
         <div className="table-wrapper" tabIndex={0} role="region" aria-label="Operational requests table">
           <table role="table" className="responsive-ledger w-full text-sm text-left border-collapse">
             <thead>
@@ -389,6 +409,7 @@ export default function RequestsPage() {
 
       {/* Workflow & Audit Detail Modal */}
       <GlassModal
+        className="detail-drawer"
         open={!!activeReq}
         onClose={() => setActiveReq(null)}
         title={activeReq?.request_number || "Request Workflow"}
@@ -405,6 +426,7 @@ export default function RequestsPage() {
               </label>
               <select
                 id="assign-select"
+                disabled={mutating}
                 value={activeReq.assigned_to || ""}
                 onChange={(e) => handleAssign(activeReq.id, e.target.value)}
                 className="glass-input w-full px-3 py-2 text-xs min-h-[40px]"
@@ -431,8 +453,8 @@ export default function RequestsPage() {
                     <button
                       key={next}
                       type="button"
-                      disabled={blocked}
-                      onClick={() => handleTransition(activeReq.id, next)}
+                      disabled={blocked || mutating}
+                      onClick={() => ["cancelled","rejected"].includes(next) ? setConfirmTransition({id:activeReq.id,status:next}) : handleTransition(activeReq.id, next)}
                       className="btn-secondary text-xs py-2 px-3 min-h-[36px] capitalize"
                       title={blocked ? "Requires Admin or Analyst role" : undefined}
                     >
@@ -452,7 +474,7 @@ export default function RequestsPage() {
               <span className="text-xs font-semibold uppercase tracking-wider text-muted-silver block">
                 Activity Audit Trail
               </span>
-              <div className="space-y-2 max-h-48 overflow-y-auto">
+              <div className="audit-timeline space-y-2 max-h-72 overflow-y-auto">
                 {(activeReq.activity_history || []).map((ev, idx) => (
                   <div key={idx} className="text-xs p-2.5 rounded-lg bg-obsidian/50 border border-white/5 flex justify-between gap-3">
                     <div>
@@ -469,6 +491,7 @@ export default function RequestsPage() {
           </div>
         )}
       </GlassModal>
+      <GlassModal open={!!confirmTransition} onClose={()=>setConfirmTransition(null)} title="Confirm request decision" subtitle="This changes the persisted workflow and records your decision in the audit history."><p className="text-muted-silver mb-6">Mark {activeReq?.request_number} as {confirmTransition?.status}?</p><div className="flex justify-end gap-3"><button className="btn-secondary" disabled={mutating} onClick={()=>setConfirmTransition(null)}>Keep request</button><button className="btn-destructive" disabled={mutating} onClick={()=>confirmTransition && handleTransition(confirmTransition.id,confirmTransition.status)}>{mutating?"Updating…":"Confirm decision"}</button></div></GlassModal>
     </div>
   );
 }

@@ -1,9 +1,10 @@
 "use client";
 
+import { PravahaBrand } from "@/components/brand/PravahaBrand";
 import React, { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Droplets, Menu, X, ArrowRight } from "lucide-react";
+import { Menu, X } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 const PUBLIC_NAV_LINKS = [
@@ -51,25 +52,15 @@ export function LiquidGlassNavbar() {
               : "h-16 bg-obsidian/55 backdrop-blur-md border border-white/10"
           )}
         >
-          <Link href="/" className="flex items-center gap-3 group shrink-0">
-            <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-emerald-aqua to-sea-glass flex items-center justify-center shadow-sm">
-              <Droplets className="w-5 h-5 text-obsidian" aria-hidden="true" />
-            </div>
-            <div className="leading-tight">
-              <span className="text-sm md:text-base font-semibold tracking-tight text-soft-ivory block">
-                First Flush
-              </span>
-              <span className="text-[10px] uppercase tracking-widest text-muted-silver hidden sm:block">
-                Nxt Step Innovators
-              </span>
-            </div>
+          <Link prefetch={false} href="/" className="flex items-center gap-3 group shrink-0">
+            <PravahaBrand/>
           </Link>
 
           <div className="hidden lg:flex items-center gap-1">
             {PUBLIC_NAV_LINKS.map((link) => {
               const active = pathname === link.href;
               return (
-                <Link
+                <Link prefetch={false}
                   key={link.href}
                   href={link.href}
                   className={cn(
@@ -86,10 +77,10 @@ export function LiquidGlassNavbar() {
           </div>
 
           <div className="hidden lg:flex items-center gap-3">
-            <Link href="/sign-in" className="btn-secondary min-h-[40px] py-1.5 px-4 text-sm">
+            <Link prefetch={false} href="/sign-in" className="btn-secondary min-h-[40px] py-1.5 px-4 text-sm">
               Sign In
             </Link>
-            <Link href="/sign-up" className="btn-primary min-h-[40px] py-1.5 px-4 text-sm">
+            <Link prefetch={false} href="/sign-up" className="btn-primary min-h-[40px] py-1.5 px-4 text-sm">
               Get Started
 
             </Link>
@@ -116,7 +107,7 @@ export function LiquidGlassNavbar() {
       >
         <div className="glass-panel-elevated p-5 space-y-4">
           <div className="flex items-center justify-between border-b border-white/10 pb-3">
-            <span className="font-semibold text-soft-ivory">First Flush</span>
+            <span className="font-semibold text-soft-ivory">PRAVAHA</span>
             <button
               type="button"
               onClick={() => setDrawerOpen(false)}
@@ -127,7 +118,7 @@ export function LiquidGlassNavbar() {
             </button>
           </div>
           <div className="flex flex-col gap-1">
-            <Link
+            <Link prefetch={false}
               href="/"
               onClick={() => setDrawerOpen(false)}
               className="px-3 py-2.5 rounded-xl text-sm text-soft-ivory hover:bg-white/5"
@@ -135,7 +126,7 @@ export function LiquidGlassNavbar() {
               Home
             </Link>
             {PUBLIC_NAV_LINKS.map((link) => (
-              <Link
+              <Link prefetch={false}
                 key={link.href}
                 href={link.href}
                 onClick={() => setDrawerOpen(false)}
@@ -146,14 +137,14 @@ export function LiquidGlassNavbar() {
             ))}
           </div>
           <div className="pt-3 border-t border-white/10 flex flex-col gap-2">
-            <Link
+            <Link prefetch={false}
               href="/sign-in"
               onClick={() => setDrawerOpen(false)}
               className="btn-secondary w-full text-sm"
             >
               Sign In
             </Link>
-            <Link
+            <Link prefetch={false}
               href="/sign-up"
               onClick={() => setDrawerOpen(false)}
               className="btn-primary w-full text-sm"

@@ -1,3 +1,4 @@
+import { riskPalette, rendererPalette } from "./palette";
 export type OperatingMode = "normal" | "forecast" | "unexpected";
 export type ViewContextMode = "topology" | "geographic";
 export type CameraPreset = "overview" | "station" | "flow" | "outfall";
@@ -548,20 +549,9 @@ export function calculateCatchmentRisk(
 }
 
 export function getRiskPaletteColor(category: RiskCategory | string | undefined, isOutfall?: boolean, isJunction?: boolean): string {
-  if (isOutfall) return "#C7AD7D";
-  if (isJunction) return "#65CFC0";
-  switch ((category || "").toLowerCase()) {
-    case "low":
-      return "#65CFC0";
-    case "moderate":
-      return "#D59D53";
-    case "high":
-      return "#D97838";
-    case "critical":
-      return "#E46F6B";
-    default:
-      return "#A4B0B8";
-  }
+  if (isOutfall) return rendererPalette.champagne;
+  if (isJunction) return rendererPalette.seaGlass;
+  return riskPalette[category || "unassessed"] || riskPalette.unassessed;
 }
 
 function distToSegmentSq(
@@ -625,72 +615,10 @@ export function sampleCatchmentTerrainHeight(x: number, z: number): number {
 }
 
 export const GUIDED_STORY_STEPS: GuidedStoryStep[] = [
-  {
-    stepNumber: 1,
-    title: "Observe the monitoring stations",
-    description:
-      "Five field monitoring stations track channel blockage, litter loading, and land-use exposure across distinct urban drainage sub-catchments.",
-    badge: "Step 1 · Network Baseline",
-    cameraPreset: "overview",
-    focusNodeId: null,
-    mode: "normal",
-    ensureFlowOn: true,
-  },
-  {
-    stepNumber: 2,
-    title: "Show the illustrative forecast rainfall scenario",
-    description:
-      "Switching to Forecast Rainfall (24 mm/hr after 12 dry days) weights rainfall intensity (30%) and dry buildup (20%) across all monitored nodes.",
-    badge: "Step 2 · Forecast Scenario",
-    cameraPreset: "overview",
-    focusNodeId: null,
-    mode: "forecast",
-    ensureFlowOn: true,
-  },
-  {
-    stepNumber: 3,
-    title: "Highlight the higher-risk stations",
-    description:
-      "Worli Market Nala (MUM-DR-004 · 65.9) rises to top priority from open-air market accumulation (14.6 kg recorded) and high blockage vulnerability.",
-    badge: "Step 3 · Priority Detection",
-    cameraPreset: "station",
-    focusNodeId: "loc-004",
-    mode: "forecast",
-    ensureFlowOn: true,
-  },
-  {
-    stepNumber: 4,
-    title: "Animate conceptual downstream flow",
-    description:
-      "Upstream tributaries (Bandra, Santacruz, Dharavi) converge at Central Junction MUM-JUNC-A before passing through Mahim Causeway Screen.",
-    badge: "Step 4 · Downstream Transport",
-    cameraPreset: "flow",
-    focusNodeId: "loc-005",
-    mode: "forecast",
-    ensureFlowOn: true,
-  },
-  {
-    stepNumber: 5,
-    title: "Follow the network to the outfall",
-    description:
-      "Uncaptured first-flush stormwater exits through Coastal Bay Outfall MUM-OUT-01 into the receiving bay margin (illustrative hydrological boundary).",
-    badge: "Step 5 · Outfall Interface",
-    cameraPreset: "outfall",
-    focusNodeId: "outfall-001",
-    mode: "forecast",
-    ensureFlowOn: true,
-  },
-  {
-    stepNumber: 6,
-    title: "Plan RainClock intervention before storm arrival",
-    description:
-      "With pre-storm lead time, RainClock sequences safe, travel-feasible cleanups at top priority channels before runoff makes entry unsafe.",
-    badge: "Step 6 · RainClock Intervention",
-    cameraPreset: "overview",
-    focusNodeId: null,
-    mode: "forecast",
-    ensureFlowOn: true,
-    ctaHref: "/rainclock",
-    ctaLabel: "Explore RainClock Planner",
-  },
+ {stepNumber:1,title:"Dry days allow plastic to accumulate",description:"Illustrative litter near surface inlets shows why routine inspection matters. Photograph the actual condition and record measured weights separately.",badge:"Daily monitoring",cameraPreset:"station",focusNodeId:"loc-004",mode:"normal",ensureFlowOn:false},
+ {stepNumber:2,title:"Rainfall changes the intervention window",description:"An illustrative rainfall scenario increases runoff pressure. Forecast values and observed rainfall remain separate in the operational workspace.",badge:"Forecast-based prevention",cameraPreset:"overview",focusNodeId:null,mode:"forecast",ensureFlowOn:true},
+ {stepNumber:3,title:"Prioritize locations with transparent evidence",description:"Risk colors use the displayed scenario and existing weighted model. Select a station to inspect its factors, missing inputs, and recommended action.",badge:"Location-specific intelligence",cameraPreset:"station",focusNodeId:"loc-004",mode:"forecast",ensureFlowOn:true},
+ {stepNumber:4,title:"Follow the existing drainage connections",description:"The cutaway reveals the existing tributaries, junction, downstream screen, and outfall. Animated flow is conceptual, not measured discharge.",badge:"Conceptual downstream flow",cameraPreset:"flow",focusNodeId:"junc-001",mode:"forecast",ensureFlowOn:true},
+ {stepNumber:5,title:"Use the safe window before rainfall",description:"RainClock evaluates risk priority, travel, inspection, cleaning, available teams, and the safety buffer. Dispatch requires an authorized human approval.",badge:"RainClock opportunity",cameraPreset:"overview",focusNodeId:null,mode:"forecast",ensureFlowOn:true,ctaHref:"/rainclock",ctaLabel:"Open RainClock"},
+ {stepNumber:6,title:"Hold safely. Verify the recovery.",description:"Unexpected rainfall blocks unsafe in-drain intervention. After clearance, inspections, scale measurements, photographs, and partner receipts establish the outcome. Animation proves no recovered quantity.",badge:"Response & accountability",cameraPreset:"outfall",focusNodeId:"outfall-001",mode:"unexpected",ensureFlowOn:true,ctaHref:"/recovery",ctaLabel:"Inspect recovery workflow"},
 ];

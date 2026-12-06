@@ -2,6 +2,7 @@
 
 import { useReducedMotion } from "framer-motion";
 
+import { DataUnavailable } from "@/components/ui/DataUnavailable";
 import React, { useEffect, useState } from "react";
 import { BarChart3, Info, Scale, ShieldCheck } from "lucide-react";
 import toast from "react-hot-toast";
@@ -10,6 +11,7 @@ import {
   BarChart,
   CartesianGrid,
   Cell,
+  Legend,
   Pie,
   PieChart,
   ResponsiveContainer,
@@ -23,27 +25,29 @@ import { formatDateTime, formatWeight } from "@/lib/utils";
 import { GlassMetricCard, GlassPanel, PageSkeleton } from "@/components/ui/LiquidGlass";
 
 const RISK_PIE_COLORS: Record<string, string> = {
-  low: "#21C9A2",
-  moderate: "#F5A623",
-  high: "#E8732E",
-  critical: "#D94545",
-  unassessed: "#9BAFB1",
+  low: "var(--color-sea-glass)",
+  moderate: "var(--color-risk-moderate)",
+  high: "var(--color-risk-high)",
+  critical: "var(--color-risk-critical)",
+  unassessed: "var(--color-muted-silver)",
 };
 
 export default function AnalyticsPage() {
   const reducedMotion = useReducedMotion();
   const [data, setData] = useState<AnalyticsSummary | null>(null);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState("");
 
   useEffect(() => {
     api
       .getAnalytics()
       .then(setData)
-      .catch((err) => toast.error(err.message || "Failed to load analytics"))
+      .catch((err) => { setLoadError(err.message || "Failed to load analytics"); toast.error(err.message || "Failed to load analytics"); })
       .finally(() => setLoading(false));
   }, []);
 
   if (loading) return <PageSkeleton />;
+  if (loadError) return <DataUnavailable message={loadError}/>;
 
   const pieData = Object.entries(data?.risk_distribution || {})
     .filter(([, v]) => Number(v) > 0)
@@ -104,19 +108,21 @@ export default function AnalyticsPage() {
             <ResponsiveContainer width="100%" height="100%">
               <BarChart data={data?.inspections_per_location || []}>
                 <CartesianGrid strokeDasharray="3 3" stroke="rgba(155,175,177,0.12)" />
-                <XAxis dataKey="code" stroke="#9BAFB1" fontSize={11} />
-                <YAxis stroke="#9BAFB1" fontSize={11} />
+                <XAxis dataKey="code" stroke="var(--color-muted-silver)" fontSize={12} />
+                <YAxis yAxisId="count" stroke="var(--color-glacier)" fontSize={12} allowDecimals={false} width={42}/>
+                <YAxis yAxisId="weight" orientation="right" stroke="var(--color-sea-glass)" fontSize={12} unit=" kg" width={60}/>
+                <Legend wrapperStyle={{fontSize:12,paddingTop:14}}/>
                 <Tooltip
                   contentStyle={{
-                    backgroundColor: "#101C22",
+                    backgroundColor: "var(--color-midnight-teal)",
                     border: "1px solid rgba(131,217,200,0.25)",
                     borderRadius: "12px",
-                    color: "#F6F8F6",
-                    fontSize: "12px",
+                    color: "var(--color-soft-ivory)",
+                    fontSize: "13px",
                   }}
                 />
-                <Bar isAnimationActive={!reducedMotion} animationDuration={600} dataKey="observations" name="Observations" fill="#83D9C8" radius={[4, 4, 0, 0]} />
-                <Bar isAnimationActive={!reducedMotion} animationDuration={600} dataKey="measured_weight_kg" name="Measured (kg)" fill="#21C9A2" radius={[4, 4, 0, 0]} />
+                <Bar isAnimationActive={!reducedMotion} animationDuration={600} yAxisId="count" dataKey="observations" name="Observations" fill="var(--color-glacier)" radius={[4, 4, 0, 0]} />
+                <Bar isAnimationActive={!reducedMotion} animationDuration={600} yAxisId="weight" dataKey="measured_weight_kg" name="Measured (kg)" fill="var(--color-sea-glass)" radius={[4, 4, 0, 0]} />
               </BarChart>
             </ResponsiveContainer>
           </div>
@@ -128,6 +134,7 @@ export default function AnalyticsPage() {
             <span className="text-xs text-champagne">Illustrative Heuristic</span>
           </div>
           <div className="h-60 w-full">
+            {pieData.length === 0 && <p className="text-sm text-muted-silver">No assessed locations yet.</p>}
             <ResponsiveContainer width="100%" height="100%">
               <PieChart>
                 <Pie
@@ -143,17 +150,17 @@ export default function AnalyticsPage() {
                   {pieData.map((entry) => (
                     <Cell
                       key={entry.name}
-                      fill={RISK_PIE_COLORS[entry.name] || "#9BAFB1"}
+                      fill={RISK_PIE_COLORS[entry.name] || "var(--color-muted-silver)"}
                     />
                   ))}
                 </Pie>
                 <Tooltip
                   contentStyle={{
-                    backgroundColor: "#101C22",
+                    backgroundColor: "var(--color-midnight-teal)",
                     border: "1px solid rgba(131,217,200,0.25)",
                     borderRadius: "12px",
-                    color: "#F6F8F6",
-                    fontSize: "12px",
+                    color: "var(--color-soft-ivory)",
+                    fontSize: "13px",
                   }}
                 />
               </PieChart>

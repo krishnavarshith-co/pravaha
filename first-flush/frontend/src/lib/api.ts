@@ -127,6 +127,7 @@ export const api = {
     }),
   dispatchRainClockPlan: (data: {
     assignments: RainClockTask[];
+    plan_token?: string;
     human_approved: boolean;
     approval_note?: string;
   }) =>

@@ -1,7 +1,9 @@
 "use client";
 
+import { DataUnavailable } from "@/components/ui/DataUnavailable";
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
+import dynamic from "next/dynamic";
 import {
   Activity,
   AlertTriangle,
@@ -35,6 +37,8 @@ import {
   RiskStatusBadge,
 } from "@/components/ui/LiquidGlass";
 
+const DashboardMap = dynamic(() => import("@/components/maps/DigitalTwinMap"), { ssr: false, loading: () => <div className="skeleton h-full w-full"/> });
+
 export default function DashboardPage() {
   const { user } = useAuth();
   const [analytics, setAnalytics] = useState<AnalyticsSummary | null>(null);
@@ -43,6 +47,7 @@ export default function DashboardPage() {
   const [forecasts, setForecasts] = useState<ForecastPoint[]>([]);
   const [requests, setRequests] = useState<RequestItem[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState("");
   const [refreshing, setRefreshing] = useState(false);
 
   const [searchQuery, setSearchQuery] = useState("");
@@ -94,7 +99,7 @@ export default function DashboardPage() {
         setRequests(reqData);
       })
       .catch((err: unknown) => {
-        if (active) toast.error(getErrorMessage(err, "Failed to load dashboard"));
+        if (active) { setLoadError(getErrorMessage(err, "Failed to load dashboard")); toast.error(getErrorMessage(err, "Failed to load dashboard")); }
       })
       .finally(() => {
         if (active) setLoading(false);
@@ -154,6 +159,7 @@ export default function DashboardPage() {
   }, [locations, riskByLoc, riskFilter, searchQuery]);
 
   if (loading) return <PageSkeleton />;
+  if (loadError) return <DataUnavailable message={loadError}/>;
 
   const selectedRisk = selectedLoc ? riskByLoc.get(selectedLoc.id) : undefined;
 
@@ -173,7 +179,7 @@ export default function DashboardPage() {
         </div>
 
         <div className="flex flex-wrap items-center gap-2.5">
-          <Link href="/daily-monitoring" className="btn-primary text-xs px-4 py-2 min-h-[38px]">
+          <Link prefetch={false} href="/daily-monitoring" className="btn-primary text-xs px-4 py-2 min-h-[38px]">
             + Record Inspection
           </Link>
           <button
@@ -204,7 +210,7 @@ export default function DashboardPage() {
               </span>
             </div>
             <p className="text-xl font-semibold text-soft-ivory tabular-nums mt-1">
-              {rainfallStats.latestObs?.precipitation_mm ?? 0} mm/hr
+              {rainfallStats.latestObs?.precipitation_mm != null ? `${rainfallStats.latestObs.precipitation_mm} mm/hr` : "No observed data"}
             </p>
             <p className="text-xs text-muted-silver mt-0.5">
               Source: {rainfallStats.source} · {analytics?.rain_events_count ?? 0} recorded rain event(s)
@@ -217,7 +223,7 @@ export default function DashboardPage() {
             Upcoming Forecast Peak
           </p>
           <p className="text-xl font-semibold text-champagne tabular-nums mt-1">
-            {rainfallStats.peakUpcoming?.precipitation_mm ?? 0} mm/hr
+            {rainfallStats.peakUpcoming?.precipitation_mm != null ? `${rainfallStats.peakUpcoming.precipitation_mm} mm/hr` : "No forecast data"}
           </p>
           <p className="text-xs text-muted-silver mt-0.5">
             {rainfallStats.peakUpcoming
@@ -227,10 +233,10 @@ export default function DashboardPage() {
         </div>
 
         <div className="md:border-l md:border-white/10 md:pl-5 flex flex-col sm:flex-row md:flex-col lg:flex-row gap-2.5 lg:items-center lg:justify-end">
-          <Link href="/rainclock" className="btn-secondary text-xs px-3.5 py-2 min-h-[38px]">
+          <Link prefetch={false} href="/rainclock" className="btn-secondary text-xs px-3.5 py-2 min-h-[38px]">
             Open RainClock
           </Link>
-          <Link href="/unexpected-rainfall" className="btn-secondary text-xs px-3.5 py-2 min-h-[38px]">
+          <Link prefetch={false} href="/unexpected-rainfall" className="btn-secondary text-xs px-3.5 py-2 min-h-[38px]">
             Unexpected Rain Mode
           </Link>
         </div>
@@ -268,6 +274,17 @@ export default function DashboardPage() {
         />
       </div>
 
+      <section className="decision-grid" aria-label="Catchment priorities">
+        <div className="glass-panel p-5">
+          <div className="flex flex-wrap items-center justify-between gap-3 mb-4"><div><p className="eyebrow">Catchment intelligence</p><h2 className="mt-2">A connected view of the coast.</h2></div><Link prefetch={false} href="/digital-twin" className="btn-secondary">Open Digital Twin</Link></div>
+          <div className="dashboard-map"><DashboardMap locations={locations} risks={riskByLoc} selectedId={selectedLoc?.id} onSelectLocation={setSelectedLoc} basemap="dark" showNetwork showLabels={false}/></div>
+          <p className="text-xs text-muted-silver mt-3">Mumbai geographic context · Conceptual station coordinates, not surveyed infrastructure.</p>
+        </div>
+        <aside className="decision-rail"><div><p className="eyebrow">Operational priorities</p><h2>Focus the next intervention.</h2><p>Review assessed locations, then test crew feasibility before approving a field response.</p>
+          <ul>{[...locations].sort((a,b)=>(riskByLoc.get(b.id)?.total_risk_score ?? -1)-(riskByLoc.get(a.id)?.total_risk_score ?? -1)).slice(0,3).map(loc=><li key={loc.id}><button className="text-left hover:text-sea-glass" onClick={()=>setSelectedLoc(loc)}>{loc.name}</button><RiskStatusBadge category={riskByLoc.get(loc.id)?.risk_category}/></li>)}</ul></div>
+          <Link prefetch={false} href="/rainclock" className="btn-primary">Plan with RainClock</Link>
+        </aside>
+      </section>
       {/* Interactive Location Overview */}
       <GlassPanel>
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 mb-5">
@@ -384,7 +401,7 @@ export default function DashboardPage() {
         <GlassPanel className="lg:col-span-7 space-y-4 min-w-0">
           <div className="flex items-center justify-between">
             <h2 className="text-lg font-semibold text-soft-ivory">Recent Field Observations</h2>
-            <Link href="/daily-monitoring" className="text-xs text-emerald-aqua hover:underline inline-flex items-center gap-1">
+            <Link prefetch={false} href="/daily-monitoring" className="text-xs text-emerald-aqua hover:underline inline-flex items-center gap-1">
               All inspections <ArrowUpRight className="w-3.5 h-3.5" />
             </Link>
           </div>
@@ -495,14 +512,14 @@ export default function DashboardPage() {
               </div>
             )}
             <div className="flex justify-end gap-3 pt-2">
-              <Link
+              <Link prefetch={false}
                 href="/digital-twin"
                 className="btn-secondary text-xs px-4 py-2"
                 onClick={() => setSelectedLoc(null)}
               >
                 Inspect in Digital Twin
               </Link>
-              <Link
+              <Link prefetch={false}
                 href="/daily-monitoring"
                 className="btn-primary text-xs px-4 py-2"
                 onClick={() => setSelectedLoc(null)}

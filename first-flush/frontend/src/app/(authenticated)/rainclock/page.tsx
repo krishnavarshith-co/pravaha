@@ -1,5 +1,6 @@
 "use client";
 
+import { RainClockSpatialPlan } from "@/components/ui/RainClockSpatialPlan";
 import { RainClockTimeline } from "@/components/ui/RainClockTimeline";
 import React, { useCallback, useEffect, useState } from "react";
 import { AlertTriangle, CheckCircle2, Clock, Send, ShieldAlert, Users } from "lucide-react";
@@ -21,7 +22,9 @@ export default function RainClockPage() {
 
   const [plan, setPlan] = useState<RainClockPlan | null>(null);
   const [loading, setLoading] = useState(true);
-  const [computing, setComputing] = useState(false);
+  const inputKey = [hoursUntilRain, numTeams, inspectionMin, cleaningMin, travelMin, rainfallActive].join("|");
+  const [computedFor, setComputedFor] = useState<string | null>(null);
+  const computing = computedFor !== inputKey;
   const [humanApproved, setHumanApproved] = useState(false);
   const [dispatching, setDispatching] = useState(false);
 
@@ -39,8 +42,6 @@ export default function RainClockPage() {
 
   useEffect(() => {
     let active = true;
-    setComputing(true);
-    setHumanApproved(false);
     runCompute()
       .then((res) => {
         if (!active) return;
@@ -48,21 +49,21 @@ export default function RainClockPage() {
         setHumanApproved(false);
       })
       .catch((err: unknown) => {
-        if (active) toast.error(getErrorMessage(err, "Failed to compute RainClock schedule"));
+        if (active) { setPlan(null); setHumanApproved(false); toast.error(getErrorMessage(err, "Failed to compute RainClock schedule")); }
       })
       .finally(() => {
         if (active) {
           setLoading(false);
-          setComputing(false);
+          setComputedFor(inputKey);
         }
       });
     return () => {
       active = false;
     };
-  }, [runCompute]);
+  }, [runCompute, inputKey]);
 
   const handleDispatch = async () => {
-    if (!plan?.assignments?.length || computing) return;
+    if (!plan?.assignments?.length || computing || dispatching) return;
     const flatTasks = plan.assignments.flatMap((team) => team.tasks);
     if (!humanApproved) {
       toast.error("Confirm human supervisor approval before dispatching.");
@@ -72,6 +73,7 @@ export default function RainClockPage() {
     try {
       const res = await api.dispatchRainClockPlan({
         assignments: flatTasks,
+        plan_token: plan.plan_token,
         human_approved: true,
         approval_note: `Approved via RainClock simulator (${numTeams} teams, ${hoursUntilRain}h lead time).`,
       });
@@ -108,6 +110,7 @@ export default function RainClockPage() {
       </div>
 
       <RainClockTimeline plan={plan} pending={computing}/>
+      <RainClockSpatialPlan plan={plan}/>
       <div className="grid lg:grid-cols-12 gap-6">
         {/* What-If Controls */}
         <GlassPanel variant="elevated" className="lg:col-span-4 space-y-5">
@@ -285,7 +288,7 @@ export default function RainClockPage() {
                 <label className="flex items-center gap-2.5 text-xs text-soft-ivory cursor-pointer">
                   <input
                     type="checkbox"
-                    checked={humanApproved}
+                    checked={humanApproved && !computing}
                     onChange={(e) => setHumanApproved(e.target.checked)}
                     disabled={!canApproveDispatch || computing}
                     className="accent-emerald-aqua"

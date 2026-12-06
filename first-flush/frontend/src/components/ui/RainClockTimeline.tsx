@@ -1,10 +1,14 @@
 "use client";
+import { useState } from "react";
+import type { RainClockTask } from "@/lib/types";
 import type { RainClockPlan } from "@/lib/types";
 import { formatTime } from "@/lib/utils";
 import { Clock, ShieldCheck } from "lucide-react";
 
 export function RainClockTimeline({plan, pending}: {plan: RainClockPlan | null; pending: boolean}) {
+  const [selectedTask, setSelectedTask] = useState<RainClockTask | null>(null);
   if (!plan) return null;
+  const activeTask = selectedTask && plan.assignments.flatMap(t=>t.tasks).find(t=>t.location_id===selectedTask.location_id && t.team_id===selectedTask.team_id);
   const total = Math.max(1, plan.total_available_minutes);
   const start = new Date(plan.computed_at).getTime();
   const hours = Math.floor(total / 60), minutes = Math.floor(total % 60);
@@ -20,9 +24,10 @@ export function RainClockTimeline({plan, pending}: {plan: RainClockPlan | null; 
       {plan.assignments.flatMap((team, ti) => team.tasks.map(task => {
         const left = Math.max(0,(new Date(task.start_time).getTime()-start)/60000/total*100);
         const width = Math.max(1,(new Date(task.end_time).getTime()-new Date(task.start_time).getTime())/60000/total*100);
-        return <div className="timeline-row" key={`${team.team_id}-${task.location_id}`}><div><strong>{task.location_id}</strong><span>{team.team_id}</span></div><div className="timeline-track"><span className={`timeline-task team-${ti%3}`} style={{left:`${Math.min(100,left)}%`,width:`${Math.min(width,100-left)}%`}} title={`${task.location_name}: ${formatTime(task.start_time)} – ${formatTime(task.end_time)}`}><span className="sr-only">{task.location_name}: {formatTime(task.start_time)} to {formatTime(task.end_time)}</span></span><span className="timeline-buffer" style={{width:`${Math.min(100,plan.safety_buffer_minutes/total*100)}%`}}/></div></div>;
+        return <div className="timeline-row" key={`${team.team_id}-${task.location_id}`}><div><strong>{task.location_id}</strong><span>{team.team_id}</span></div><div className="timeline-track"><button type="button" aria-label={`Inspect ${task.location_name} assignment for ${team.team_id}`} onClick={()=>setSelectedTask(task)} className={`timeline-task team-${ti%3}`} style={{left:`${Math.min(100,left)}%`,width:`${Math.max(0,Math.min(width,100-left))}%`}} title={`${task.location_name}: ${formatTime(task.start_time)} – ${formatTime(task.end_time)}`}><span className="sr-only">{task.location_name}: {formatTime(task.start_time)} to {formatTime(task.end_time)}</span></button><span className="timeline-buffer" style={{width:`${Math.min(100,plan.safety_buffer_minutes/total*100)}%`}}/></div></div>;
       }))}
       {plan.assignments.length === 0 && <p className="text-sm text-muted-silver py-5">No safe pre-rain assignments for this scenario.</p>}
+      {activeTask && <div className="timeline-task-detail" aria-live="polite"><div className="flex items-center justify-between gap-3"><strong>{activeTask.location_name} · {activeTask.team_id}</strong><button aria-label="Close assignment details" onClick={()=>setSelectedTask(null)}>Close</button></div><p>{formatTime(activeTask.start_time)} – {formatTime(activeTask.end_time)}</p><p>Priority {activeTask.priority_rank} · risk {activeTask.risk_score ?? "unavailable"} · {activeTask.buffer_before_rain_min} min before rain. This task fits the server-computed crew window.</p><p>{activeTask.travel_min} min travel · {activeTask.inspection_min} min inspection · {activeTask.cleaning_min} min cleaning</p></div>}
       <div className="timeline-key"><span><i/>Scheduled intervention</span><span>Hatched area: safety buffer</span></div>
     </section>
   </div>;
