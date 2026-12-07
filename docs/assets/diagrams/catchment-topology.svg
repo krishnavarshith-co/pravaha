@@ -1,0 +1,88 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1120 420" role="img" aria-label="Conceptual Mumbai Catchment Topology Schematic">
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#19463F" />
+    </marker>
+    <marker id="arrow-bronze" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#826B48" />
+    </marker>
+  </defs>
+
+  <rect x="2" y="2" width="1116" height="416" rx="20" fill="#FAF9F6" stroke="#B8CBC3" stroke-width="1.5" />
+
+  <text x="40" y="42" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="12" letter-spacing="2" fill="#826B48" font-weight="600">
+    CONCEPTUAL CATCHMENT TOPOLOGY · SIMULATED DEMONSTRATION NETWORK
+  </text>
+  <text x="40" y="68" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="20" fill="#182D29" font-weight="600">
+    Mumbai First Flush Network — 5 Monitored Stations, 1 Junction, 1 Coastal Outfall
+  </text>
+
+  <!-- Edges -->
+  <g fill="none" stroke="#19463F" stroke-width="2" marker-end="url(#arrow)">
+    <path d="M276 130 C335 130, 355 186, 408 192" />
+    <path d="M276 202 L408 202" />
+    <path d="M276 274 C335 274, 355 218, 408 212" />
+    <path d="M642 202 L700 202" />
+    <path d="M910 202 C936 202, 944 242, 956 252" />
+  </g>
+  <path d="M642 344 C792 344, 886 344, 956 282" fill="none" stroke="#826B48" stroke-width="2.2" marker-end="url(#arrow-bronze)" />
+
+  <!-- Upstream Monitored Nodes -->
+  <g transform="translate(40, 96)">
+    <rect width="236" height="68" rx="12" fill="#F1EBE1" stroke="#AE9470" stroke-width="1.4" />
+    <text x="16" y="24" font-family="ui-monospace, SFMono-Regular, monospace" font-size="11" fill="#826B48" font-weight="600">MUM-DR-001 · 20 MIN TRAVEL</text>
+    <text x="16" y="44" font-family="-apple-system, BlinkMacSystemFont, sans-serif" font-size="14" fill="#182D29" font-weight="600">Bandra Bazaar Channel</text>
+    <text x="16" y="60" font-family="-apple-system, BlinkMacSystemFont, sans-serif" font-size="11.5" fill="#465C57">Open channel · Commercial · Risk 60.7</text>
+  </g>
+
+  <g transform="translate(40, 168)">
+    <rect width="236" height="68" rx="12" fill="#FFFFFF" stroke="#B8CBC3" stroke-width="1.4" />
+    <text x="16" y="24" font-family="ui-monospace, SFMono-Regular, monospace" font-size="11" fill="#19463F" font-weight="600">MUM-DR-002 · 20 MIN TRAVEL</text>
+    <text x="16" y="44" font-family="-apple-system, BlinkMacSystemFont, sans-serif" font-size="14" fill="#182D29" font-weight="600">Santacruz West Culvert</text>
+    <text x="16" y="60" font-family="-apple-system, BlinkMacSystemFont, sans-serif" font-size="11.5" fill="#465C57">Covered culvert · Dense Res. · Risk 45.7</text>
+  </g>
+
+  <g transform="translate(40, 240)">
+    <rect width="236" height="68" rx="12" fill="#FFFFFF" stroke="#B8CBC3" stroke-width="1.4" />
+    <text x="16" y="24" font-family="ui-monospace, SFMono-Regular, monospace" font-size="11" fill="#19463F" font-weight="600">MUM-DR-003 · 24 MIN TRAVEL</text>
+    <text x="16" y="44" font-family="-apple-system, BlinkMacSystemFont, sans-serif" font-size="14" fill="#182D29" font-weight="600">Dharavi Link Collector</text>
+    <text x="16" y="60" font-family="-apple-system, BlinkMacSystemFont, sans-serif" font-size="11.5" fill="#465C57">Box culvert · Mixed · Risk 52.5 (4/5 data)</text>
+  </g>
+
+  <!-- Supporting Junction -->
+  <g transform="translate(414, 166)">
+    <rect width="228" height="72" rx="12" fill="#F6F2EA" stroke="#19463F" stroke-dasharray="5 4" stroke-width="1.5" />
+    <text x="16" y="24" font-family="ui-monospace, SFMono-Regular, monospace" font-size="11" fill="#19463F" font-weight="600">MUM-JUNC-A · SUPPORTING</text>
+    <text x="16" y="44" font-family="-apple-system, BlinkMacSystemFont, sans-serif" font-size="14" fill="#182D29" font-weight="600">Drainage Junction</text>
+    <text x="16" y="61" font-family="-apple-system, BlinkMacSystemFont, sans-serif" font-size="11" fill="#465C57">Subsurface confluence (no manual entry)</text>
+  </g>
+
+  <!-- Pre-Outfall Screen -->
+  <g transform="translate(706, 168)">
+    <rect width="204" height="68" rx="12" fill="#FFFFFF" stroke="#B8CBC3" stroke-width="1.4" />
+    <text x="16" y="24" font-family="ui-monospace, SFMono-Regular, monospace" font-size="11" fill="#19463F" font-weight="600">MUM-DR-005 · 15 MIN TRAVEL</text>
+    <text x="16" y="44" font-family="-apple-system, BlinkMacSystemFont, sans-serif" font-size="14" fill="#182D29" font-weight="600">Mahim Causeway Screen</text>
+    <text x="16" y="60" font-family="-apple-system, BlinkMacSystemFont, sans-serif" font-size="11.5" fill="#465C57">Pre-outfall grate · Mixed · Risk 53.2</text>
+  </g>
+
+  <!-- Direct Market Nala Bypassing Junction -->
+  <g transform="translate(384, 310)">
+    <rect width="258" height="68" rx="12" fill="#F1EBE1" stroke="#826B48" stroke-width="1.8" />
+    <text x="16" y="24" font-family="ui-monospace, SFMono-Regular, monospace" font-size="11" fill="#826B48" font-weight="600">MUM-DR-004 · 18 MIN · PRIORITY #1</text>
+    <text x="16" y="44" font-family="-apple-system, BlinkMacSystemFont, sans-serif" font-size="14" fill="#182D29" font-weight="600">Worli Market Nala</text>
+    <text x="16" y="60" font-family="-apple-system, BlinkMacSystemFont, sans-serif" font-size="11.5" fill="#465C57">Open nala · Market · Risk 67.9 · 14.6 kg</text>
+  </g>
+
+  <!-- Outfall -->
+  <g transform="translate(958, 224)">
+    <rect width="124" height="84" rx="14" fill="#19463F" />
+    <text x="14" y="26" font-family="ui-monospace, SFMono-Regular, monospace" font-size="11" fill="#B8CBC3" font-weight="600">MUM-OUT-01</text>
+    <text x="14" y="48" font-family="-apple-system, BlinkMacSystemFont, sans-serif" font-size="14" fill="#FAF9F6" font-weight="600">Coastal</text>
+    <text x="14" y="66" font-family="-apple-system, BlinkMacSystemFont, sans-serif" font-size="14" fill="#FAF9F6" font-weight="600">Outfall</text>
+  </g>
+
+  <!-- Footer Note -->
+  <text x="40" y="398" font-family="-apple-system, BlinkMacSystemFont, sans-serif" font-size="11.5" fill="#5D706B">
+    Note: Conceptual topology relationships preserve upstream-to-outfall flow paths for demonstration planning and are not surveyed municipal CAD coordinates.
+  </text>
+</svg>
