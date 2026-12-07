@@ -7,11 +7,12 @@ from fastapi.staticfiles import StaticFiles
 from sqlalchemy import select
 
 from app.config import get_settings
-from app.database import async_session, init_db
+from app.database import async_session, close_all_demo_engines, init_db
 from app.models import User
 from app.routers import (
     analytics,
     auth,
+    demo,
     forecast,
     locations,
     observations,
@@ -75,6 +76,7 @@ async def lifespan(app: FastAPI):
     await init_db()
     await seed_initial_data()
     yield
+    await close_all_demo_engines()
 
 
 app = FastAPI(
@@ -96,6 +98,7 @@ os.makedirs(settings.UPLOAD_DIR, exist_ok=True)
 app.mount("/uploads", StaticFiles(directory=settings.UPLOAD_DIR), name="uploads")
 
 app.include_router(auth.router)
+app.include_router(demo.router)
 app.include_router(locations.router)
 app.include_router(observations.router)
 app.include_router(risk.router)

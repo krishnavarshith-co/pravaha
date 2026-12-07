@@ -17,10 +17,10 @@ test.describe("First Flush End-to-End Platform QA", () => {
 
     await page.goto("/");
     await expect(page.getByRole("heading", { name: /PREDICT THE STORM/i })).toBeVisible();
-    await expect(page.getByText("Nxt Step Innovators").first()).toBeVisible();
-    await expect(page.getByText("Krishna Varshith K").first()).toBeVisible();
-    await expect(page.getByText("Sadhvi Sakinala").first()).toBeVisible();
-    await expect(page.getByText("Veda").first()).toBeVisible();
+    await expect(page.getByText("Nxt Step Innovators")).toHaveCount(0);
+    await expect(page.getByText("Krishna Varshith K")).toHaveCount(0);
+    await expect(page.getByText("Sadhvi Sakinala")).toHaveCount(0);
+    await page.locator(".hero-scene").getByRole("button", {name: "Explore in live 3D"}).click();
     await expect(page.locator(".hero-scene canvas")).toHaveAttribute("data-facade-ready", "true", {timeout: 30_000});
     await page.waitForTimeout(800);
     await page.screenshot({ path: path.join(SCREENSHOT_DIR, "landing-desktop.png") });
@@ -46,8 +46,7 @@ test.describe("First Flush End-to-End Platform QA", () => {
     page.on("pageerror", (e) => pageErrors.push(e.message));
 
     await page.goto("/sign-in");
-    await page.getByRole("button", { name: "Admin", exact: true }).click();
-    await page.getByRole("button", { name: /Sign In/i }).click();
+    await page.getByRole("button", { name: /^Administrator/ }).click();
 
     await expect(page).toHaveURL(/\/dashboard/);
     await expect(page.getByRole("heading", { name: /Command Center/i })).toBeVisible();
@@ -55,11 +54,16 @@ test.describe("First Flush End-to-End Platform QA", () => {
     await expect(page.getByRole("cell", { name: "MUM-DR-005" })).toBeVisible();
     await page.screenshot({ path: path.join(SCREENSHOT_DIR, "dashboard-desktop.png") });
 
+    // The overview now loads real 3D assets progressively; await network readiness
+    // before deliberately replacing the full document in the session tests.
+    await page.waitForLoadState("networkidle");
+
     // Session survives reload
     await page.reload();
     await expect(page).toHaveURL(/\/dashboard/);
     await expect(page.getByRole("heading", { name: /Command Center/i })).toBeVisible();
     await expect(page.locator("main .skeleton")).toHaveCount(0);
+    await page.waitForLoadState("networkidle");
 
     // Authenticated user visiting "/" or "/sign-in" or "/sign-up" is server-redirected to "/dashboard"
     for (const blocked of ["/", "/sign-in", "/sign-up"]) {
@@ -67,6 +71,7 @@ test.describe("First Flush End-to-End Platform QA", () => {
       await expect(page).toHaveURL(/\/dashboard/);
       await expect(page.getByRole("heading", { name: /Command Center/i })).toBeVisible();
       await expect(page.locator("main .skeleton")).toHaveCount(0);
+    await page.waitForLoadState("networkidle");
     }
 
     // Digital Twin: GeoJSON + Topology + Recalculate scenario

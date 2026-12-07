@@ -1,8 +1,7 @@
 import { test, expect } from "@playwright/test";
 async function login(page: import("@playwright/test").Page) {
   await page.goto("/sign-in");
-  await page.getByRole("button", { name: "Admin", exact: true }).click();
-  await page.getByRole("button", { name: "Sign In", exact: true }).click();
+  await page.getByRole("button", { name: /^Administrator/ }).click();
   await expect(page).toHaveURL(/dashboard/);
 }
 

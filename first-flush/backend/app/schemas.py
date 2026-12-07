@@ -35,6 +35,8 @@ class UserResponse(BaseModel):
     role: str
     is_active: bool
     created_at: datetime
+    is_demo: bool = False
+    demo_session_id: Optional[str] = None
 
     class Config:
         from_attributes = True
@@ -324,3 +326,42 @@ class RainEventResponse(BaseModel):
 
     class Config:
         from_attributes = True
+
+
+class DemoStartRequest(BaseModel):
+    role: str = "admin"
+    presentation_mode: bool = False
+
+
+class DemoRoleSwitchRequest(BaseModel):
+    role: str
+
+
+class DemoScenarioRequest(BaseModel):
+    scenario: str
+
+
+class DemoClearanceRequest(BaseModel):
+    verified_runoff_subsided: bool = False
+    clearance_note: str = Field(min_length=5, max_length=500)
+
+
+class DemoStateResponse(BaseModel):
+    demo_session_id: str
+    scenario_key: str
+    scenario_name: str
+    safety_lockout_active: bool
+    supervisor_cleared: bool
+    cleared_by: Optional[str] = None
+    cleared_at: Optional[datetime] = None
+    clearance_note: Optional[str] = None
+    active_rainfall_mm_hr: float
+    forecast_peak_mm_hr: float
+    dry_days: float
+    forecast_lead_hours: float
+    active_role: str
+    updated_at: datetime
+    affected_requests: List[dict] = []
+    audit_logs: List[dict] = []
+    is_offline_ready: bool = True
+    is_simulated: bool = True

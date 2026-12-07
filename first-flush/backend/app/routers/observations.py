@@ -147,13 +147,24 @@ async def upload_observation_photo(
     if not obs:
         raise HTTPException(status_code=404, detail="Observation not found.")
 
-    url = await save_validated_image(file, f"observations/{observation_id}", photo_type)
+    demo_sid = getattr(current_user, "demo_session_id", None) if getattr(current_user, "is_demo", False) else None
+    subdir = f"demo/{demo_sid}/observations/{observation_id}" if demo_sid else f"observations/{observation_id}"
+    url = await save_validated_image(file, subdir, photo_type)
     if photo_type == "before":
         obs.before_photo_url = url
     else:
         obs.after_photo_url = url
     obs.updated_at = datetime.utcnow()
-
+    db.add(
+        AuditLog(
+            id=str(uuid.uuid4()),
+            user_id=current_user.id,
+            action="observation_photo_uploaded",
+            entity_type="observation",
+            entity_id=obs.id,
+            details={"photo_type": photo_type, "url": url},
+        )
+    )
     await db.commit()
     return {"url": url, "photo_type": photo_type}
 

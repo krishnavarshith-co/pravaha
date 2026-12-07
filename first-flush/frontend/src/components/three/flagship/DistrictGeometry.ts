@@ -85,19 +85,6 @@ export function buildDistrict() {
   ) {
     add(key, new THREE.CylinderGeometry(r, r, h, 12), [x, y, z]);
   }
-  function path(key: MaterialKey, points: THREE.Vector3[], r: number) {
-    add(
-      key,
-      new THREE.TubeGeometry(
-        new THREE.CatmullRomCurve3(points),
-        Math.max(8, points.length * 4),
-        r,
-        6,
-        false,
-      ),
-      [0, 0, 0],
-    );
-  }
   function footprint(
     key: MaterialKey,
     points: number[][],
@@ -121,11 +108,14 @@ export function buildDistrict() {
     g.rotateX(-Math.PI / 2);
     add(key, g, [x, y, z]);
   }
-  // Architecture: recessed glazing, structural piers, balcony slabs, rails, fins and roof plant.
+  // Architecture: coastal stone podiums, recessed glazing, structural piers, rails, fins and roof penthouses.
   for (const b of BLOCKS) {
     const y = landHeight(b.x, b.z),
       floors = Math.floor(b.h / 3),
       storey = b.h / floors;
+    // Plinth course anchoring building cleanly onto terrain grade
+    box("stone", b.x, y + 0.35, b.z, b.w + 0.5, 0.7, b.d + 0.5);
+
     if (b.type === 0) {
       const outline = [
         [-b.w / 2, -b.d / 2],
@@ -149,7 +139,7 @@ export function buildDistrict() {
         );
         for (let col = 0; col < Math.floor(b.w / 2.6); col++) {
           const x = b.x - b.w / 2 + 1.25 + col * 2.6;
-          box("glass", x, fy + 1.6, b.z + b.d / 2 + 0.05, 1.6, 2.15, 0.09);
+          box("glass", x, fy + 1.6, b.z + b.d / 2 + 0.05, 1.65, 2.2, 0.09);
           box(
             "concrete",
             x - 1.02,
@@ -158,6 +148,15 @@ export function buildDistrict() {
             0.25,
             storey,
             0.42,
+          );
+          box(
+            "darkMetal",
+            x,
+            fy + 1.6,
+            b.z + b.d / 2 + 0.09,
+            0.05,
+            2.15,
+            0.06,
           );
         }
         box(
@@ -191,8 +190,8 @@ export function buildDistrict() {
             1.8,
           );
       }
-      box("concrete", b.x, y + b.h + 0.15, b.z, b.w + 0.5, 0.3, b.d + 0.5);
-      box("stone", b.x + b.w * 0.22, y + b.h + 1, b.z - b.d * 0.2, 3, 1.7, 3);
+      box("concrete", b.x, y + b.h + 0.16, b.z, b.w + 0.55, 0.32, b.d + 0.55);
+      box("stone", b.x + b.w * 0.22, y + b.h + 1, b.z - b.d * 0.2, 3.2, 1.7, 3.2);
       cylinder("darkMetal", b.x - b.w * 0.2, y + b.h + 0.9, b.z, 1, 0.9);
     } else if (b.type === 1) {
       const s = [
@@ -203,25 +202,25 @@ export function buildDistrict() {
         [-b.w / 2, b.d / 2],
       ];
       footprint("glass", s, b.x, y, b.z, b.h);
-      // Deep vertical fins, expressed structural rhythm and a double-height stone lobby.
+      // Deep vertical fins, expressed structural rhythm and double-height stone lobby.
       for (let x = -b.w / 2; x <= b.w / 2; x += 1.25) {
         box(
           "metal",
           b.x + x,
           y + b.h / 2,
           b.z + b.d / 2 + 0.18,
-          0.1,
+          0.11,
           b.h,
-          0.48,
+          0.52,
         );
         box(
           "metal",
           b.x + x,
           y + b.h / 2,
           b.z - b.d / 2 - 0.12,
-          0.08,
+          0.09,
           b.h,
-          0.3,
+          0.32,
         );
       }
       for (let z = -b.d / 2; z <= b.d / 2; z += 1.3)
@@ -230,18 +229,18 @@ export function buildDistrict() {
           b.x + b.w / 2 + 0.12,
           y + b.h / 2,
           b.z + z,
-          0.35,
+          0.36,
           b.h,
           0.09,
         );
       for (let f = 0; f <= floors; f++) {
-        box("stone", b.x, y + f * storey, b.z + b.d / 2 + 0.1, b.w, 0.17, 0.26);
+        box("stone", b.x, y + f * storey, b.z + b.d / 2 + 0.12, b.w, 0.18, 0.28);
         box("metal", b.x + b.w / 2 + 0.1, y + f * storey, b.z, 0.22, 0.12, b.d);
       }
       for (let x = -b.w / 2 + 0.7; x < b.w / 2; x += 3.7)
         box("stone", b.x + x, y + 2, b.z + b.d / 2 + 0.45, 0.48, 4, 0.9);
       box("stone", b.x, y + 4.2, b.z + b.d / 2 + 1.2, b.w + 1, 0.28, 3);
-      box("darkMetal", b.x, y + b.h + 0.7, b.z, b.w * 0.7, 1.3, b.d * 0.65);
+      box("darkMetal", b.x, y + b.h + 0.7, b.z, b.w * 0.72, 1.35, b.d * 0.65);
       for (let q = 0; q < 4; q++)
         box(
           "metal",
@@ -254,7 +253,7 @@ export function buildDistrict() {
           -0.15,
         );
     } else if (b.type === 2) {
-      // Art-deco corner block: rounded frontage, horizontal cornices and projecting shades.
+      // Coastal deco block: curved corner frontage, recessed glazing, horizontal cornices & entrance colonnade.
       const curve: number[][] = [
         [-b.w / 2, -b.d / 2],
         [b.w / 2 - 2, -b.d / 2],
@@ -271,7 +270,7 @@ export function buildDistrict() {
       for (let f = 0; f < floors; f++) {
         const fy = y + f * storey;
         box(
-          "warm",
+          "concrete",
           b.x,
           fy + storey - 0.1,
           b.z + b.d / 2 + 0.35,
@@ -279,7 +278,6 @@ export function buildDistrict() {
           0.25,
           0.9,
         );
-        // Detailed front facade uses the licensed architectural glTF; side bays remain procedural.
         for (let q = 0; q < 3; q++)
           box(
             "glass",
@@ -291,7 +289,7 @@ export function buildDistrict() {
             b.d * 0.19,
           );
       }
-      box("warm", b.x, y + b.h + 0.25, b.z, b.w + 0.5, 0.5, b.d + 0.5);
+      box("concrete", b.x, y + b.h + 0.25, b.z, b.w + 0.5, 0.5, b.d + 0.5);
       for (let q = 0; q < 4; q++)
         cylinder(
           "concrete",
@@ -303,14 +301,14 @@ export function buildDistrict() {
         );
       box("roof", b.x, y + b.h + 0.58, b.z, b.w - 0.6, 0.15, b.d - 0.6);
     } else {
-      // Coastal workshop: repeated sawtooth roof bays are structural, not a textured cube.
-      box("warm", b.x, y + b.h * 0.35, b.z, b.w, b.h * 0.7, b.d);
+      // Coastal stormwater pump & market hall: articulated sawtooth roof trusses, clerestory glass & service bays.
+      box("warm", b.x, y + b.h * 0.36, b.z, b.w, b.h * 0.72, b.d);
       for (let q = 0; q < 3; q++) {
         const x = b.x - b.w / 2 + ((q + 0.5) * b.w) / 3;
         box(
           "roof",
           x,
-          y + b.h * 0.77,
+          y + b.h * 0.78,
           b.z,
           b.w / 3 + 0.25,
           0.16,
@@ -320,16 +318,16 @@ export function buildDistrict() {
         add(
           "roof",
           new THREE.BoxGeometry(b.w / 3 + 0.2, 0.14, b.d + 0.5),
-          [x, y + b.h * 0.8, b.z],
+          [x, y + b.h * 0.82, b.z],
           [0, 0, 0.22],
         );
         box(
           "glass",
           x,
-          y + b.h * 0.65,
+          y + b.h * 0.66,
           b.z + b.d / 2 + 0.04,
           b.w / 3 - 0.45,
-          1,
+          1.05,
           0.08,
         );
         box(
@@ -343,25 +341,35 @@ export function buildDistrict() {
         );
       }
     }
-    // Paving and accessible entrances anchor architecture to its street.
-    box("concrete", b.x, y + 0.025, b.z + b.d / 2 + 1.1, b.w + 2, 0.05, 2.3);
-  }
-  // Lower-detail city fabric continues toward the atmospheric horizon.
-  for (let i = 0; i < 48; i++) {
-    const x = -115 + (i % 12) * 20 + (i % 3) * 2,
-      z = -70 - Math.floor(i / 12) * 21,
-      h = 7 + ((i * 17) % 22),
-      w = 9 + (i % 4) * 1.8,
-      d = 10 + (i % 3) * 2,
-      y = landHeight(x, z);
-    box(i % 3 === 0 ? "stone" : "concrete", x, y + h / 2, z, w, h, d);
-    for (let f = 1; f < h / 3; f++) {
-      box("glass", x, y + f * 3, z + d / 2 + 0.03, w - 0.6, 1.5, 0.04);
-      box("stone", x, y + f * 3 + 1, z + d / 2 + 0.14, w + 0.3, 0.15, 0.3);
+    // Roof terraces: raised limestone planters, planting beds, pergola slats and PV panels.
+    const roofY = y + b.h + .65;
+    if (b.type !== 3) {
+      box("stone",b.x-b.w*.22,roofY,b.z,b.w*.38,.36,b.d*.68);
+      box("leaf",b.x-b.w*.22,roofY+.22,b.z,b.w*.33,.1,b.d*.62);
+      for(let i=0;i<5;i++) {
+        const px=b.x+b.w*.16+i*.65;
+        box("metal",px,roofY+1.6,b.z-b.d*.15,.16,.12,b.d*.42);
+      }
+      for(const x of [b.x+b.w*.14,b.x+b.w*.4]) for(const z of [b.z-b.d*.36,b.z+b.d*.06])
+        box("metal",x,roofY+.75,z,.1,1.5,.1);
+      for(let i=0;i<3;i++){
+        const px=b.x-b.w*.28+i*b.w*.22;
+        add("glass",new THREE.BoxGeometry(b.w*.18,.09,1.5),[px,roofY+.35,b.z-b.d*.34],[.18,0,0]);
+        box("metal",px,roofY+.2,b.z-b.d*.34,b.w*.19,.09,1.6);
+      }
     }
-    box("warm", x, y + h + 0.15, z, w + 0.5, 0.3, d + 0.5);
+    // Wraparound projecting floor plates add depth to lower coastal residences.
+    if(b.type===0){
+      for(let f=1;f<=floors;f++) {
+        box("stone",b.x,y+f*storey,b.z,b.w+.8,.18,b.d+.8);
+        box("glass",b.x+b.w/2+.3,y+f*storey-.7,b.z,.06,1,b.d*.85);
+      }
+    }
+    // Paving apron and accessible threshold connecting building to streetscape.
+    box("concrete", b.x, y + 0.025, b.z + b.d / 2 + 1.15, b.w + 2.2, 0.05, 2.4);
   }
-  // Connected roads extend into surrounding infrastructure; no exposed model base.
+
+  // Engineered coastal arterial roads with granite kerbs and lane markings.
   for (const [x, z, w, d] of [
     [0, -25, 220, 7],
     [-16, -44, 7, 100],
@@ -379,28 +387,36 @@ export function buildDistrict() {
       for (let q = -86; q < 13; q += 5) box("line", x, 1.83, q, 0.1, 0.012, 2);
     }
   }
-  // Zebra crossings and recessed gullies.
+
+  // Crossings and slatted cast-iron stormwater inlet trenches along roadside gutters.
   for (const cx of [-16, 29])
     for (let i = 0; i < 7; i++)
       box("line", cx - 2.6 + i * 0.85, 1.84, 1.5, 0.4, 0.012, 2.2);
+
   for (let x = -65; x < 70; x += 12) {
-    box("darkMetal", x, 1.87, 9.35, 1.1, 0.045, 0.5);
+    box("stone", x, 1.845, 9.35, 1.35, 0.06, 0.66);
+    box("darkMetal", x, 1.88, 9.35, 1.12, 0.04, 0.5);
     for (let g = 0; g < 9; g++)
-      box("metal", x - 0.48 + g * 0.12, 1.9, 9.35, 0.045, 0.045, 0.48);
+      box("metal", x - 0.48 + g * 0.12, 1.91, 9.35, 0.045, 0.04, 0.48);
   }
-  // Curved stone sea wall, coping, promenade joints and protective railings.
+
+  // Curved masonry coastal retaining seawall, coping, stepped buttresses, promenade & platinum balustrade.
   for (let i = -85; i < 100; i += 2) {
     const z = shoreline(i),
       angle = -Math.atan(shoreline(i + 1) - z);
-    box("stone", i, 0.72, z, 2.1, 2, 0.9, angle);
-    box("concrete", i, 1.84, z - 0.1, 2.12, 0.22, 1.3, angle);
-    box("warm", i, 1.74, z - 2, 2.1, 0.16, 3.1, angle);
-    cylinder("metal", i, 2.3, z - 0.4, 0.035, 1);
-    box("metal", i, 2.8, z - 0.4, 2.1, 0.045, 0.045, angle);
-    // Weathered stone masonry joints remain geometry at close range.
-    box("darkMetal", i, 0.55, z + 0.46, 0.018, 1.45, 0.012, angle);
+    box("stone", i, 0.72, z, 2.1, 2.04, 0.95, angle);
+    box("concrete", i, 1.84, z - 0.1, 2.12, 0.22, 1.35, angle);
+    box("stone", i, 1.74, z - 2.05, 2.1, 0.16, 3.2, angle);
+    cylinder("metal", i, 2.32, z - 0.4, 0.035, 1.04);
+    box("metal", i, 2.82, z - 0.4, 2.1, 0.05, 0.05, angle);
+    box("darkMetal", i, 0.55, z + 0.48, 0.022, 1.48, 0.015, angle);
+    if (i % 10 === 0) {
+      // Stepped structural seawall buttress extending down into the littoral zone
+      box("concrete", i, 0.2, z + 0.7, 0.55, 1.8, 0.65, angle);
+    }
   }
-  // Palms with curved trunks and individual tapered fronds, clustered beside the promenade.
+
+  // Landscaped coastal planter borders & recessed soil beds (populated with CC0 GLTF coastal shrubs).
   for (const [x, z] of [
     [-55, 11],
     [-38, 10],
@@ -412,52 +428,14 @@ export function buildDistrict() {
     [-38, -18],
     [44, -14],
   ]) {
-    const h = 6.2 + (Math.abs(x) % 3) * 0.7,
-      y = landHeight(x, z);
-    path(
-      "bark",
-      [
-        new THREE.Vector3(x, y, z),
-        new THREE.Vector3(x + 0.2, y + h * 0.55, z + 0.1),
-        new THREE.Vector3(x + 0.65, y + h, z),
-      ],
-      0.13,
-    );
-    cylinder("soil", x, y + 0.01, z, 1.1, 0.06);
-    for (let l = 0; l < 9; l++) {
-      const a = (l * Math.PI * 2) / 9,
-        points: number[] = [],
-        idx: number[] = [];
-      for (let j = 0; j <= 12; j++) {
-        const t = j / 12,
-          dist = t * 3.5,
-          width = Math.sin(t * Math.PI) * 0.36;
-        for (const sign of [-1, 1])
-          points.push(
-            x + 0.65 + Math.cos(a) * dist + Math.sin(a) * width * sign,
-            y + h + Math.sin(t * Math.PI) * 0.6 - t * t * 1.2,
-            z + Math.sin(a) * dist - Math.cos(a) * width * sign,
-          );
-        if (j < 12) {
-          const k = j * 2;
-          idx.push(k, k + 1, k + 2, k + 1, k + 3, k + 2);
-        }
-      }
-      const g = new THREE.BufferGeometry();
-      g.setAttribute("position", new THREE.Float32BufferAttribute(points, 3));
-      g.setIndex(idx);
-      g.computeVertexNormals();
-      add("leaf", g, [0, 0, 0]);
-    }
+    const y = landHeight(x, z);
+    box("concrete", x, y + 0.14, z + 1.25, 2.7, 0.28, 0.2);
+    box("concrete", x, y + 0.14, z - 1.25, 2.7, 0.28, 0.2);
+    box("concrete", x - 1.25, y + 0.14, z, 0.2, 0.28, 2.7);
+    box("concrete", x + 1.25, y + 0.14, z, 0.2, 0.28, 2.7);
+    cylinder("soil", x, y + 0.12, z, 1.12, 0.14);
   }
-  // Small sea-facing seats and bollards provide human scale, not fabricated operational assets.
-  for (const x of [-47, -28, -8, 9, 39, 58]) {
-    const z = shoreline(x) - 2.4;
-    box("bark", x, 2.25, z, 1.8, 0.13, 0.5);
-    box("bark", x, 2.6, z - 0.25, 1.8, 0.55, 0.08);
-    for (const dx of [-0.65, 0.65])
-      box("darkMetal", x + dx, 2, z, 0.06, 0.5, 0.4);
-  }
+
   return Array.from(buckets, ([key, list]) => {
     const geometry = mergeGeometries(list, false);
     list.forEach((g) => g.dispose());

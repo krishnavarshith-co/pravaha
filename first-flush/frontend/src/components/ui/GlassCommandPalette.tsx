@@ -69,7 +69,7 @@ export function GlassCommandPalette({
       <div className="space-y-4">
         <search>
           <div className="relative">
-            <Search className="w-4 h-4 text-muted-silver absolute left-3.5 top-1/2 -translate-y-1/2" aria-hidden="true" />
+            <Search className="w-4 h-4 text-ink-muted absolute left-3.5 top-1/2 -translate-y-1/2" aria-hidden="true" />
             <input
               type="search"
               value={query}
@@ -98,13 +98,13 @@ export function GlassCommandPalette({
                     handleClose();
                     router.push(item.href);
                   }}
-                  className="w-full flex items-center justify-between gap-3 px-3.5 py-2.5 rounded-xl text-left hover:bg-emerald-aqua/10 transition-colors cursor-pointer"
+                  className="w-full flex items-center justify-between gap-3 px-3.5 py-2.5 rounded-xl text-left hover:bg-ocean-crystal/12 transition-colors cursor-pointer"
                 >
                   <div className="flex items-center gap-3 min-w-0">
-                    <Icon className="w-4 h-4 text-emerald-aqua shrink-0" aria-hidden="true" />
-                    <span className="text-sm font-medium text-soft-ivory truncate">{item.title}</span>
+                    <Icon className="w-4 h-4 text-ocean-crystal shrink-0" aria-hidden="true" />
+                    <span className="text-sm font-medium text-ink-primary truncate">{item.title}</span>
                   </div>
-                  <span className="text-[11px] uppercase tracking-wider text-muted-silver shrink-0">
+                  <span className="text-[11px] font-mono uppercase tracking-wider text-ink-muted shrink-0">
                     {item.category}
                   </span>
                 </button>
@@ -112,7 +112,7 @@ export function GlassCommandPalette({
             );
           })}
           {filtered.length === 0 && (
-            <li className="text-center py-6 text-sm text-muted-silver">
+            <li className="text-center py-6 text-sm text-ink-secondary">
               No matching routes found.
             </li>
           )}

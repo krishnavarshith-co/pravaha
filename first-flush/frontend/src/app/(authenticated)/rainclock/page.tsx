@@ -7,22 +7,24 @@ import { AlertTriangle, CheckCircle2, Clock, Send, ShieldAlert, Users } from "lu
 import toast from "react-hot-toast";
 import { api } from "@/lib/api";
 import { useAuth } from "@/lib/auth-context";
+import { useDemo } from "@/components/demo/DemoContext";
 import type { RainClockPlan } from "@/lib/types";
 import { formatTime, getErrorMessage } from "@/lib/utils";
 import { GlassPanel, PageSkeleton, RiskStatusBadge } from "@/components/ui/LiquidGlass";
 
 export default function RainClockPage() {
   const { user } = useAuth();
-  const [hoursUntilRain, setHoursUntilRain] = useState(3.5);
+  const { demoState, scenarioVersion } = useDemo();
+  const [hoursUntilRain, setHoursUntilRain] = useState(demoState?.forecast_lead_hours ?? 3.5);
   const [numTeams, setNumTeams] = useState(2);
   const [inspectionMin, setInspectionMin] = useState(25);
   const [cleaningMin, setCleaningMin] = useState(55);
   const [travelMin, setTravelMin] = useState(20);
-  const [rainfallActive, setRainfallActive] = useState(false);
+  const [rainfallActive, setRainfallActive] = useState(Boolean(demoState?.safety_lockout_active));
 
   const [plan, setPlan] = useState<RainClockPlan | null>(null);
   const [loading, setLoading] = useState(true);
-  const inputKey = [hoursUntilRain, numTeams, inspectionMin, cleaningMin, travelMin, rainfallActive].join("|");
+  const inputKey = [hoursUntilRain, numTeams, inspectionMin, cleaningMin, travelMin, rainfallActive, scenarioVersion].join("|");
   const [computedFor, setComputedFor] = useState<string | null>(null);
   const computing = computedFor !== inputKey;
   const [humanApproved, setHumanApproved] = useState(false);
@@ -39,6 +41,16 @@ export default function RainClockPage() {
       rainfall_active: rainfallActive,
     });
   }, [hoursUntilRain, numTeams, inspectionMin, cleaningMin, travelMin, rainfallActive]);
+
+  const demoSyncKey = demoState
+    ? `${demoState.scenario_key}|${demoState.safety_lockout_active}|${demoState.forecast_lead_hours}|${scenarioVersion}`
+    : "";
+  const [prevDemoSyncKey, setPrevDemoSyncKey] = useState(demoSyncKey);
+  if (demoState && demoSyncKey !== prevDemoSyncKey) {
+    setPrevDemoSyncKey(demoSyncKey);
+    setHoursUntilRain(demoState.forecast_lead_hours > 0 ? demoState.forecast_lead_hours : 0.5);
+    setRainfallActive(Boolean(demoState.safety_lockout_active));
+  }
 
   useEffect(() => {
     let active = true;
@@ -135,6 +147,26 @@ export default function RainClockPage() {
                 onChange={(e) => setHoursUntilRain(Number(e.target.value))}
                 className="w-full accent-emerald-aqua"
               />
+              <div className="flex flex-wrap gap-1.5 mt-2">
+                {[
+                  { label: "3h 30m Initial", val: 3.5 },
+                  { label: "2h 00m Tight", val: 2.0 },
+                  { label: "1h 00m Critical", val: 1.0 },
+                ].map((preset) => (
+                  <button
+                    key={preset.label}
+                    type="button"
+                    onClick={() => setHoursUntilRain(preset.val)}
+                    className={`px-2 py-1 rounded-md border text-[11px] font-mono cursor-pointer transition-colors ${
+                      hoursUntilRain === preset.val
+                        ? "bg-emerald-aqua text-[#FAF9F6] border-emerald-aqua"
+                        : "bg-obsidian/60 text-muted-silver border-white/15 hover:text-soft-ivory"
+                    }`}
+                  >
+                    {preset.label}
+                  </button>
+                ))}
+              </div>
             </div>
 
             <div>
@@ -197,10 +229,15 @@ export default function RainClockPage() {
               <input
                 type="checkbox"
                 checked={rainfallActive}
+                disabled={Boolean(demoState?.safety_lockout_active)}
                 onChange={(e) => setRainfallActive(e.target.checked)}
                 className="accent-risk-critical"
               />
-              <span className="text-soft-ivory">Simulate Active Rainfall Safety Lock</span>
+              <span className="text-soft-ivory">
+                {demoState?.safety_lockout_active
+                  ? "Unexpected Rainfall Safety Lockout Enforced"
+                  : "Simulate Active Rainfall Safety Lock"}
+              </span>
             </label>
           </div>
 

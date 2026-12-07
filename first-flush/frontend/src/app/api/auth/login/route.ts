@@ -5,6 +5,9 @@ const BACKEND_URL = process.env.BACKEND_URL || "http://127.0.0.1:8000";
 export async function POST(req: NextRequest) {
   try {
     const body = await req.json();
+    if (process.env.NODE_ENV === "production" && process.env.ENABLE_SANDBOX_DEMO_ACCOUNTS !== "true" && typeof body.email === "string" && body.email.trim().toLowerCase().endsWith("@firstflush.demo")) {
+      return NextResponse.json({detail:"Sandbox demo accounts are unavailable in this environment."},{status:403});
+    }
     const backendRes = await fetch(`${BACKEND_URL}/api/auth/login`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },

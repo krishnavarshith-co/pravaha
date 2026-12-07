@@ -1,3 +1,6 @@
+export type DemoRole = "admin" | "field_operator" | "analyst";
+export type DemoScenarioKey = "normal" | "forecast" | "unexpected" | "recovery";
+
 export interface User {
   id: string;
   email: string;
@@ -5,6 +8,8 @@ export interface User {
   role: "admin" | "field_operator" | "analyst" | string;
   is_active: boolean;
   created_at: string;
+  is_demo?: boolean;
+  demo_session_id?: string | null;
 }
 
 export interface UserSummary {
@@ -293,6 +298,64 @@ export interface AnalyticsSummary {
     weight_kg?: number | null;
     weight_is_measured: boolean;
   }>;
+  hourly_rainfall?: Array<{
+    forecast_time: string | null;
+    precipitation_mm: number;
+    data_kind: string;
+    source: string;
+  }>;
+  request_status_breakdown?: Array<{
+    status: string;
+    label: string;
+    count: number;
+  }>;
+  before_after_comparison?: {
+    total_observations: number;
+    with_before_photo: number;
+    with_after_photo: number;
+    with_both_photos: number;
+    cleanup_completed: number;
+    average_blockage_pct: number;
+  };
+  rainclock_feasibility?: {
+    feasible_count: number;
+    deferred_count: number;
+    usable_window_minutes: number;
+    safety_buffer_minutes: number;
+    safety_lockout_active?: boolean;
+    comparison?: {
+      routine?: RainClockStrategyItem;
+      risk_only?: RainClockStrategyItem;
+      rainclock?: RainClockStrategyItem;
+      note?: string;
+    };
+  };
+  recovery_traceability?: Array<{
+    id: string;
+    recovery_number?: string | null;
+    location_id: string;
+    location_code: string;
+    location_name: string;
+    measured_weight_kg: number;
+    photo_count: number;
+    verification_status: string;
+    weight_is_verified: boolean;
+    partner_accepted: boolean;
+    transfer_destination?: string | null;
+    receipt_reference?: string | null;
+    collection_date?: string | null;
+  }>;
+  audit_trail?: Array<{
+    id: string;
+    action: string;
+    entity_type?: string | null;
+    entity_id?: string | null;
+    details?: Record<string, unknown> | null;
+    timestamp?: string | null;
+  }>;
+  is_demo_session?: boolean;
+  demo_scenario_key?: DemoScenarioKey | null;
+  safety_lockout_active?: boolean;
   data_freshness: {
     latest_observation_at: string | null;
     forecast_source: string;
@@ -300,6 +363,43 @@ export interface AnalyticsSummary {
     forecast_retrieved_at: string | null;
   };
   provenance_note: string;
+}
+
+export interface DemoSessionState {
+  demo_session_id: string;
+  scenario_key: DemoScenarioKey;
+  scenario_name: string;
+  safety_lockout_active: boolean;
+  supervisor_cleared: boolean;
+  cleared_by?: string | null;
+  cleared_at?: string | null;
+  clearance_note?: string | null;
+  active_rainfall_mm_hr: number;
+  forecast_peak_mm_hr: number;
+  dry_days: number;
+  forecast_lead_hours: number;
+  active_role: DemoRole | string;
+  updated_at: string;
+  affected_requests: Array<{
+    id: string;
+    request_number?: string | null;
+    location_id: string;
+    location_name: string;
+    request_type: string;
+    title?: string | null;
+    status: string;
+    priority: string;
+  }>;
+  audit_logs: Array<{
+    id: string;
+    action: string;
+    entity_type?: string | null;
+    entity_id?: string | null;
+    details?: Record<string, unknown> | null;
+    timestamp?: string | null;
+  }>;
+  is_offline_ready: boolean;
+  is_simulated: boolean;
 }
 
 export interface VisionStatus {

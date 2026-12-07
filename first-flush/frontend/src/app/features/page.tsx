@@ -10,7 +10,7 @@ const Twin = dynamic(
   {
     ssr: false,
     loading: () => (
-      <div className="p-12 text-muted-silver">
+      <div className="p-12 text-ink-secondary">
         Preparing the interactive district…
       </div>
     ),
@@ -61,21 +61,23 @@ export default function FeaturesPage() {
           </header>
           <Twin />
         </section>
-        <section className="flagship-section">
-          <header className="editorial-heading">
-            <p className="eyebrow">Time-aware intervention</p>
-            <h2>
-              RainClock.
-              <br />
-              The difference between priority and possibility.
-            </h2>
-            <p>
-              Explore a simplified capacity model below. The operational planner
-              uses API data, location access, travel times, and explicit human
-              approval.
-            </p>
-          </header>
-          <RainClockPreview />
+        <section className="editorial-porcelain py-16 md:py-24 px-4 sm:px-6">
+          <div className="max-w-[1380px] mx-auto">
+            <header className="editorial-heading">
+              <p className="eyebrow">Time-aware intervention</p>
+              <h2 className="font-display text-ink-inverse">
+                RainClock.
+                <br />
+                The difference between priority and possibility.
+              </h2>
+              <p>
+                Explore a simplified capacity model below. The operational planner
+                uses API data, location access, travel times, and explicit human
+                approval.
+              </p>
+            </header>
+            <RainClockPreview />
+          </div>
         </section>
         <section className="flagship-section">
           <header className="editorial-heading">
@@ -139,11 +141,11 @@ export default function FeaturesPage() {
             </article>
           ))}
         </section>
-        <footer className="flagship-section border-t border-white/10">
+        <footer className="flagship-section border-t border-arctic-silver/15">
           <p className="eyebrow">
             Built for accountable environmental decisions
           </p>
-          <h2 className="text-3xl mt-4 mb-7">
+          <h2 className="font-display text-3xl mt-4 mb-7 text-ink-primary">
             Explore the operational workspace.
           </h2>
           <Link prefetch={false} className="btn-primary" href="/sign-in">

@@ -12,7 +12,7 @@ import {
 } from "lucide-react";
 import { api } from "@/lib/api";
 import { useAuth } from "@/lib/auth-context";
-import { useUIPreferences } from "@/lib/ui-preferences";
+import { useUIPreferences, type RenderingQuality } from "@/lib/ui-preferences";
 import type { HealthStatus, VisionStatus } from "@/lib/types";
 import { GlassPanel } from "@/components/ui/LiquidGlass";
 import { PravahaBrand } from "@/components/brand/PravahaBrand";
@@ -118,11 +118,17 @@ export default function SettingsPage() {
               onChange={(e) => update({ comfortable: e.target.checked })}
             />
           </label>
+          <label className="settings-row">
+            <span>3D rendering quality<p>Auto adapts pixel density. Performance disables scene shadows.</p></span>
+            <select aria-label="3D rendering quality" className="glass-input px-3 py-2" value={preferences.renderingQuality} onChange={e=>update({renderingQuality:e.target.value as RenderingQuality})}>
+              <option value="auto">Auto</option><option value="cinematic">Cinematic</option><option value="balanced">Balanced</option><option value="performance">Performance</option>
+            </select>
+          </label>
           <div className="settings-row">
             <span>
-              Color appearance<p>Obsidian · Sea glass · Warm platinum</p>
+              Color appearance<p>Oceanic Atelier · Ocean Crystal · Porcelain contrast</p>
             </span>
-            <span className="text-xs text-muted-silver">PRAVAHA dark</span>
+            <span className="text-xs text-ink-secondary">Oceanic Atelier</span>
           </div>
           <p className="text-xs text-muted-silver mt-5">
             Preferences are saved on this device. Use ⌘K / Ctrl+K to navigate.
@@ -202,7 +208,7 @@ export default function SettingsPage() {
       <GlassPanel className="flex flex-wrap justify-between items-center gap-6">
         <PravahaBrand />
         <div className="text-sm text-muted-silver">
-          <p>Predicting the First Flush · Nxt Step Innovators</p>
+          <p>PRAVAHA · Predicting the First Flush</p>
           <p className="text-xs mt-1">
             IIT Bombay Techfest InnovateX 2026 — Grand Finals
           </p>

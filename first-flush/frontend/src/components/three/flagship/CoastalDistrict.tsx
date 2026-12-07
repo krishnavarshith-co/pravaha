@@ -4,14 +4,15 @@
 import React, { Suspense, useEffect, useMemo, useRef } from "react";
 import { useFrame, useThree } from "@react-three/fiber";
 import {
-  Environment,
+  AdaptiveDpr,
   OrbitControls,
   useGLTF,
   useTexture,
-  AdaptiveDpr,
 } from "@react-three/drei";
+import { LocalEnvironment } from "./LocalEnvironment";
 import type { OrbitControls as OrbitControlsImpl } from "three-stdlib";
 import * as THREE from "three";
+import { RendererLifecycle } from "./RendererLifecycle";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import {
   CATCHMENT_EDGES,
@@ -28,14 +29,73 @@ import {
   shoreline,
   type MaterialKey,
 } from "./DistrictGeometry";
+import {
+  AtmosphereSkyDome,
+  CoastalWaterSurface,
+  RainfallAndRipples,
+} from "./WaterAndWeather";
 
 export type DistrictLayer = "environment" | "infrastructure" | "risk";
+
 export const nodePosition = (id: string): THREE.Vector3 => {
-  const n = CATCHMENT_NODES.find((n) => n.id === id)!;
-  const x = n.position3d[0] * 10,
-    z = n.position3d[2] * 10;
+  const n = CATCHMENT_NODES.find((node) => node.id === id)!;
+  const x = n.position3d[0] * 10;
+  const z = n.position3d[2] * 10;
   return new THREE.Vector3(x, n.isOutfall ? 0.5 : landHeight(x, z) + 0.18, z);
 };
+
+/** A scanned CC0 coastal tree, optimized to 49k triangles and instanced per material. */
+function CoastalTrees({
+  layer,
+  lowPower = false,
+}: {
+  layer: DistrictLayer;
+  lowPower?: boolean;
+}) {
+  const { scene } = useGLTF("/assets/flagship/coastal-tree/coastal-tree.gltf");
+  const resources = useMemo(() => {
+    scene.updateMatrixWorld(true);
+    const prototypes: Array<{geometry: THREE.BufferGeometry; material: THREE.MeshStandardMaterial}> = [];
+    scene.traverse(child => {
+      if (child instanceof THREE.Mesh) {
+        const geometry = child.geometry.clone().applyMatrix4(child.matrixWorld);
+        const source = Array.isArray(child.material) ? child.material[0] : child.material;
+        const material = source.clone() as THREE.MeshStandardMaterial;
+        material.transparent = false; material.alphaTest = .2; material.roughness = .9;
+        material.alphaToCoverage = true;
+        if(material.name.includes("leaves")) material.color.set("#A8BC83");
+        prototypes.push({geometry, material});
+      }
+    });
+    return prototypes;
+  }, [scene]);
+  const placements = useMemo(() => {
+    const promenade = [-62,-51,-40,-29,-18,-7,4,15,26,37,48,59].map(x=>[x,11,0,2.25]);
+    if (lowPower) return promenade;
+    return [
+      ...promenade,
+      ...[[-59,-23],[-3,-31],[40,-20],[16,-52],[-30,-57],[-52,-40],[-5,-58],[37,-57],[56,-8],[-23,-15],[16,-18],[8,-4]].map(([x,z])=>[x,z,0,2.5]),
+      ...BLOCKS.filter(b=>b.type!==1&&b.type!==3).map(b=>[b.x-b.w*.25,b.z,b.h+.6,1.2]),
+    ];
+  }, [lowPower]);
+  useEffect(() => {
+    resources.forEach(({material}) => {
+      material.transparent = layer === "infrastructure";
+      material.opacity = layer === "infrastructure" ? .12 : 1;
+      material.depthWrite = layer !== "infrastructure";
+      material.needsUpdate = true;
+    });
+  }, [layer, resources]);
+  useEffect(() => () => resources.forEach(p => { p.geometry.dispose(); p.material.dispose(); }), [resources]);
+  return <group>{resources.map((p,index) => <instancedMesh key={index} args={[p.geometry,p.material,placements.length]} castShadow={!lowPower} receiveShadow={!lowPower} ref={mesh => {
+    if (!mesh) return;
+    const dummy = new THREE.Object3D();
+    placements.forEach(([x,z,height,scale],i) => {
+      dummy.position.set(x,landHeight(x,z)+height,z); dummy.rotation.set(0,i*1.7,0); dummy.scale.setScalar(scale+(i%3)*.12); dummy.updateMatrix(); mesh.setMatrixAt(i,dummy.matrix);
+    });
+    mesh.instanceMatrix.needsUpdate = true;
+  }}/>)}</group>;
+}
 
 function StreetLights() {
   const { scene } = useGLTF("/assets/flagship/street-lamp/street_lamp_01.gltf");
@@ -45,12 +105,306 @@ function StreetLights() {
   );
   return (
     <group>
-      {instances.map(({ x, object }) => (
+      {instances.map(({ x, object }) => {
+        const z = shoreline(x) - 1.3;
+        return (
+          <group key={x} position={[x, 1.8, z]} rotation={[0, Math.PI / 2, 0]}>
+            <primitive object={object} dispose={null} />
+            {/* Subtle warm-silver blue-hour luminaire glow */}
+            <mesh position={[0.45, 5.1, 0]}>
+              <sphereGeometry args={[0.16, 12, 10]} />
+              <meshBasicMaterial color="#E6F1FA" />
+            </mesh>
+          </group>
+        );
+      })}
+    </group>
+  );
+}
+
+/**
+ * CC0 botanical shrubs (shrub_02_1k.gltf) split per node and centered cleanly in planter beds.
+ */
+function CoastalShrubs({ layer }: { layer: DistrictLayer }) {
+  const { scene } = useGLTF("/assets/flagship/shrub-02/shrub_02_1k.gltf");
+
+  const resources = useMemo(() => {
+    const prototypes: Array<{ geometry: THREE.BufferGeometry; material: THREE.Material }> = [];
+    const materials: THREE.Material[] = [];
+
+    scene.traverse((child) => {
+      if (child instanceof THREE.Mesh && !Array.isArray(child.material)) {
+        const geom = child.geometry.clone();
+        geom.computeBoundingBox();
+        const box = geom.boundingBox;
+        if (box) {
+          const cx = (box.min.x + box.max.x) * 0.5;
+          const cz = (box.min.z + box.max.z) * 0.5;
+          geom.translate(-cx, -box.min.y, -cz);
+        }
+        const mat = child.material.clone();
+        mat.userData.baseTransparency = {
+          transparent: mat.transparent,
+          opacity: mat.opacity,
+          depthWrite: mat.depthWrite,
+        };
+        materials.push(mat);
+        prototypes.push({ geometry: geom, material: mat });
+      }
+    });
+
+    const placements: Array<{
+      x: number;
+      y: number;
+      z: number;
+      variant: number;
+      scale: number;
+      rotY: number;
+    }> = [];
+
+    const spots = [
+      [-55, 11],
+      [-38, 10],
+      [-22, 11],
+      [-4, 11],
+      [12, 12],
+      [37, 12],
+      [53, 11],
+      [-38, -18],
+      [44, -14],
+    ];
+
+    spots.forEach(([x, z], idx) => {
+      const y = landHeight(x, z) + 0.14;
+      placements.push({
+        x,
+        y,
+        z,
+        variant: idx % Math.max(1, prototypes.length),
+        scale: 2.4 + ((idx * 19) % 5) * 0.2,
+        rotY: (idx * 1.17) % (Math.PI * 2),
+      });
+    });
+
+    return { prototypes, materials, placements };
+  }, [scene]);
+
+  useEffect(() => {
+    const fade = layer === "infrastructure";
+    resources.materials.forEach((m) => {
+      const base = m.userData.baseTransparency;
+      m.transparent = fade || base.transparent;
+      m.opacity = fade ? Math.min(0.2, base.opacity) : base.opacity;
+      m.depthWrite = fade ? false : base.depthWrite;
+      m.needsUpdate = true;
+    });
+  }, [layer, resources]);
+
+  useEffect(
+    () => () => {
+      resources.prototypes.forEach((p) => p.geometry.dispose());
+      resources.materials.forEach((m) => m.dispose());
+    },
+    [resources],
+  );
+
+  if (resources.prototypes.length === 0) return null;
+
+  return (
+    <group>
+      {resources.placements.map((p, idx) => {
+        const proto = resources.prototypes[p.variant];
+        return (
+          <mesh
+            key={idx}
+            geometry={proto.geometry}
+            material={proto.material}
+            position={[p.x, p.y, p.z]}
+            scale={p.scale}
+            rotation={[0, p.rotY, 0]}
+            castShadow
+            receiveShadow
+          />
+        );
+      })}
+    </group>
+  );
+}
+
+/**
+ * CC0 modular waterfront promenade benches (modular_street_seating_1k.gltf),
+ * filtered strictly to assembled bench nodes and excluding spare kit parts.
+ */
+function PromenadeSeating({ layer }: { layer: DistrictLayer }) {
+  const { scene } = useGLTF("/assets/flagship/street-seating/modular_street_seating_1k.gltf");
+
+  const resources = useMemo(() => {
+    const allowed = new Set([
+      "crossbar",
+      "legs_double",
+      "legs_single",
+      "suspended_support_01",
+      "suspended_support_02",
+      "back_support_r",
+      "back_support_l",
+      "arm_rest_01",
+      "arm_rest_02",
+      "seat",
+      "seat_back",
+    ]);
+
+    scene.updateMatrixWorld(true);
+    const prototype = new THREE.Group();
+    const materials: THREE.Material[] = [];
+    const geometries: THREE.BufferGeometry[] = [];
+    const bounds = new THREE.Box3();
+
+    scene.traverse((child) => {
+      if (child instanceof THREE.Mesh && allowed.has(child.name)) {
+        const geom = child.geometry.clone().applyMatrix4(child.matrixWorld);
+        geometries.push(geom);
+        const srcMat = Array.isArray(child.material) ? child.material[0] : child.material;
+        const mat = srcMat.clone();
+        mat.userData.baseTransparency = {
+          transparent: mat.transparent,
+          opacity: mat.opacity,
+          depthWrite: mat.depthWrite,
+        };
+        materials.push(mat);
+        const mesh = new THREE.Mesh(geom, mat);
+        mesh.castShadow = mesh.receiveShadow = true;
+        prototype.add(mesh);
+        bounds.expandByObject(mesh);
+      }
+    });
+
+    if (!bounds.isEmpty()) {
+      const center = new THREE.Vector3();
+      bounds.getCenter(center);
+      prototype.children.forEach((child) => {
+        child.position.set(-center.x, -bounds.min.y, -center.z);
+      });
+    }
+
+    const benches = [-47, -28, -8, 9, 39, 58].map((x) => {
+      const z = shoreline(x) - 2.35;
+      const angle = -Math.atan(shoreline(x + 1) - shoreline(x));
+      return {
+        x,
+        z,
+        y: landHeight(x, z) + 0.05,
+        angle,
+        object: prototype.clone(true),
+      };
+    });
+
+    return { materials, geometries, benches };
+  }, [scene]);
+
+  useEffect(() => {
+    const fade = layer === "infrastructure";
+    resources.materials.forEach((m) => {
+      const base = m.userData.baseTransparency;
+      m.transparent = fade || base.transparent;
+      m.opacity = fade ? Math.min(0.22, base.opacity) : base.opacity;
+      m.depthWrite = fade ? false : base.depthWrite;
+      m.needsUpdate = true;
+    });
+  }, [layer, resources]);
+
+  useEffect(
+    () => () => {
+      resources.geometries.forEach((g) => g.dispose());
+      resources.materials.forEach((m) => m.dispose());
+    },
+    [resources],
+  );
+
+  return (
+    <group>
+      {resources.benches.map((b) => (
         <primitive
-          key={x}
-          object={object}
-          position={[x, 1.8, shoreline(x) - 1.3]}
-          rotation={[0, Math.PI / 2, 0]}
+          key={b.x}
+          object={b.object}
+          position={[b.x, b.y, b.z]}
+          rotation={[0, b.angle, 0]}
+          scale={0.82}
+          dispose={null}
+        />
+      ))}
+    </group>
+  );
+}
+
+/**
+ * CC0 cast-iron municipal inspection manholes over interceptor junction nodes.
+ */
+function StormwaterManholes() {
+  const { scene } = useGLTF("/assets/flagship/manhole-cover/water_manhole_cover_1k.gltf");
+
+  const resources = useMemo(() => {
+    scene.updateMatrixWorld(true);
+    const prototype = new THREE.Group();
+    const materials: THREE.Material[] = [];
+    const geometries: THREE.BufferGeometry[] = [];
+    const bounds = new THREE.Box3();
+
+    scene.traverse((child) => {
+      if (child instanceof THREE.Mesh) {
+        const geom = child.geometry.clone().applyMatrix4(child.matrixWorld);
+        geometries.push(geom);
+        const srcMat = Array.isArray(child.material) ? child.material[0] : child.material;
+        const mat = srcMat.clone();
+        materials.push(mat);
+        const mesh = new THREE.Mesh(geom, mat);
+        mesh.receiveShadow = true;
+        prototype.add(mesh);
+        bounds.expandByObject(mesh);
+      }
+    });
+
+    if (!bounds.isEmpty()) {
+      const center = new THREE.Vector3();
+      bounds.getCenter(center);
+      prototype.children.forEach((child) => {
+        child.position.set(-center.x, -bounds.min.y, -center.z);
+      });
+    }
+
+    const covers = [
+      [-16, -25],
+      [29, -25],
+      [-16, 6],
+      [29, 6],
+      [0, -14],
+      [12, -8],
+    ].map(([x, z], idx) => ({
+      id: idx,
+      x,
+      z,
+      y: landHeight(x, z) + 0.085,
+      object: prototype.clone(true),
+    }));
+
+    return { materials, geometries, covers };
+  }, [scene]);
+
+  useEffect(
+    () => () => {
+      resources.geometries.forEach((g) => g.dispose());
+      resources.materials.forEach((m) => m.dispose());
+    },
+    [resources],
+  );
+
+  return (
+    <group>
+      {resources.covers.map((c) => (
+        <primitive
+          key={c.id}
+          object={c.object}
+          position={[c.x, c.y, c.z]}
+          scale={1.18}
           dispose={null}
         />
       ))}
@@ -63,9 +417,7 @@ function ApartmentFacades({ layer }: { layer: DistrictLayer }) {
   useEffect(() => {
     gl.domElement.dataset.facadeReady = "true";
   }, [gl]);
-  const { scene } = useGLTF(
-    "/assets/flagship/apartment-facade/apartment-facade-v2.gltf",
-  );
+  const { scene } = useGLTF("/assets/flagship/apartment-facade/apartment-facade-v2.gltf");
   const resources = useMemo(() => {
     scene.updateMatrixWorld(true);
     const buckets = new Map<THREE.Material, THREE.BufferGeometry[]>();
@@ -78,8 +430,8 @@ function ApartmentFacades({ layer }: { layer: DistrictLayer }) {
       }
     });
     const prototype = new THREE.Group();
-    const materials: THREE.Material[] = [],
-      geometries: THREE.BufferGeometry[] = [];
+    const materials: THREE.Material[] = [];
+    const geometries: THREE.BufferGeometry[] = [];
     buckets.forEach((parts, source) => {
       const common = Object.keys(parts[0].attributes).filter((key) =>
         parts.every((g) => g.hasAttribute(key)),
@@ -103,11 +455,12 @@ function ApartmentFacades({ layer }: { layer: DistrictLayer }) {
         const mesh = new THREE.Mesh(geometry, material);
         mesh.castShadow = mesh.receiveShadow = true;
         prototype.add(mesh);
-      } else
+      } else {
         parts.forEach((g) => {
           geometries.push(g);
           prototype.add(new THREE.Mesh(g, material));
         });
+      }
     });
     return {
       materials,
@@ -118,19 +471,18 @@ function ApartmentFacades({ layer }: { layer: DistrictLayer }) {
       })),
     };
   }, [scene]);
+
   useEffect(() => {
     resources.materials.forEach((material) => {
       const base = material.userData.baseTransparency;
       material.transparent = layer === "infrastructure" || base.transparent;
       material.opacity =
-        layer === "infrastructure"
-          ? Math.min(0.23, base.opacity)
-          : base.opacity;
-      material.depthWrite =
-        layer === "infrastructure" ? false : base.depthWrite;
+        layer === "infrastructure" ? Math.min(0.22, base.opacity) : base.opacity;
+      material.depthWrite = layer === "infrastructure" ? false : base.depthWrite;
       material.needsUpdate = true;
     });
   }, [resources, layer]);
+
   useEffect(
     () => () => {
       resources.materials.forEach((m) => m.dispose());
@@ -138,10 +490,10 @@ function ApartmentFacades({ layer }: { layer: DistrictLayer }) {
     },
     [resources],
   );
-  const instances = resources.instances;
+
   return (
     <group>
-      {instances.map(({ b, object }) => (
+      {resources.instances.map(({ b, object }) => (
         <primitive
           key={b.x}
           object={object}
@@ -154,7 +506,18 @@ function ApartmentFacades({ layer }: { layer: DistrictLayer }) {
   );
 }
 
-function DistrictArchitecture({ layer }: { layer: DistrictLayer }) {
+function DistrictArchitecture({
+  layer,
+  rainfall,
+}: {
+  layer: DistrictLayer;
+  rainfall: number;
+}) {
+  const { gl } = useThree();
+  useEffect(() => {
+    gl.domElement.dataset.facadeReady = "true";
+  }, [gl]);
+
   const base = useTexture([
     "/assets/flagship/concrete-color.jpg",
     "/assets/flagship/concrete-normal.jpg",
@@ -163,6 +526,7 @@ function DistrictArchitecture({ layer }: { layer: DistrictLayer }) {
     "/assets/flagship/asphalt_floor-normal.jpg",
     "/assets/flagship/asphalt_floor-roughness.jpg",
   ]);
+
   const resources = useMemo(() => {
     const textures = base.map((t, i) => {
       const c = t.clone();
@@ -171,85 +535,104 @@ function DistrictArchitecture({ layer }: { layer: DistrictLayer }) {
       c.colorSpace = i % 3 === 0 ? THREE.SRGBColorSpace : THREE.NoColorSpace;
       return c;
     });
+
+    // Coastal Atelier architectural materials — cool stone, slate, brushed titanium, and wet asphalt
     const materials: Record<MaterialKey, THREE.MeshStandardMaterial> = {
       concrete: new THREE.MeshStandardMaterial({
-        color: "#e3e4dc",
+        color: "#D8D2C5",
         map: textures[0],
         normalMap: textures[1],
-        normalScale: new THREE.Vector2(0.25, 0.25),
+        normalScale: new THREE.Vector2(0.28, 0.28),
         roughnessMap: textures[2],
-        roughness: 0.93,
+        roughness: 0.88,
       }),
       stone: new THREE.MeshStandardMaterial({
-        color: "#e7e3d5",
+        color: "#E5E1D7",
         map: textures[0],
         normalMap: textures[1],
-        normalScale: new THREE.Vector2(0.22, 0.22),
-        roughness: 0.88,
+        normalScale: new THREE.Vector2(0.24, 0.24),
+        roughness: 0.84,
       }),
       warm: new THREE.MeshStandardMaterial({
-        color: "#f0e7d4",
+        color: "#E9E0CD",
         map: textures[0],
-        roughness: 0.88,
+        normalMap: textures[1],
+        normalScale: new THREE.Vector2(0.18, 0.18),
+        roughness: 0.82,
       }),
       glass: new THREE.MeshPhysicalMaterial({
-        color: "#46656e",
-        metalness: 0.12,
-        roughness: 0.13,
+        color: "#244E48",
+        metalness: 0.48,
+        roughness: 0.1,
         clearcoat: 1,
-        ior: 1.5,
-        envMapIntensity: 1.3,
+        clearcoatRoughness: 0.06,
+        ior: 1.52,
+        envMapIntensity: 1.65,
       }),
       metal: new THREE.MeshStandardMaterial({
-        color: "#8b9897",
-        metalness: 0.85,
-        roughness: 0.38,
+        color: "#B5A586",
+        metalness: 0.88,
+        roughness: 0.3,
+        envMapIntensity: 1.35,
       }),
       darkMetal: new THREE.MeshStandardMaterial({
-        color: "#333f42",
-        metalness: 0.72,
-        roughness: 0.48,
+        color: "#22303D",
+        metalness: 0.78,
+        roughness: 0.42,
       }),
       roof: new THREE.MeshStandardMaterial({
-        color: "#715c4c",
-        roughness: 0.83,
-        metalness: 0.12,
+        color: "#3A4B5C",
+        roughness: 0.76,
+        metalness: 0.22,
       }),
       road: new THREE.MeshPhysicalMaterial({
-        color: "#7f8b91",
+        color: "#37434F",
         map: textures[3],
         normalMap: textures[4],
-        normalScale: new THREE.Vector2(0.4, 0.4),
+        normalScale: new THREE.Vector2(0.42, 0.42),
         roughnessMap: textures[5],
-        roughness: 0.52,
-        clearcoat: 0.7,
-        clearcoatRoughness: 0.18,
+        roughness: 0.36,
+        clearcoat: 0.78,
+        clearcoatRoughness: 0.14,
+        envMapIntensity: 1.3,
       }),
       line: new THREE.MeshStandardMaterial({
-        color: "#d1cfc0",
-        roughness: 0.75,
+        color: "#CBD6E0",
+        roughness: 0.7,
       }),
       leaf: new THREE.MeshStandardMaterial({
-        color: "#556b40",
-        roughness: 0.85,
+        color: "#35534E",
+        roughness: 0.8,
         side: THREE.DoubleSide,
       }),
-      bark: new THREE.MeshStandardMaterial({ color: "#746651", roughness: 1 }),
-      soil: new THREE.MeshStandardMaterial({ color: "#363d2b", roughness: 1 }),
+      bark: new THREE.MeshStandardMaterial({ color: "#4D555E", roughness: 0.95 }),
+      soil: new THREE.MeshStandardMaterial({ color: "#212D35", roughness: 0.98 }),
     };
+
     return { textures, materials, meshes: buildDistrict() };
   }, [base]);
+
+  // Adjust asphalt wetness dynamically with scenario rainfall intensity
+  useEffect(() => {
+    const wetness = Math.max(0, Math.min(1, rainfall / 36));
+    const road = resources.materials.road as THREE.MeshPhysicalMaterial;
+    road.roughness = 0.48 - wetness * 0.34;
+    road.clearcoat = 0.35 + wetness * 0.62;
+    road.clearcoatRoughness = 0.26 - wetness * 0.18;
+    road.needsUpdate = true;
+  }, [rainfall, resources]);
+
   useEffect(() => {
     for (const [key, m] of Object.entries(resources.materials)) {
       const fade =
-        layer === "infrastructure" &&
-        !["line", "metal", "darkMetal"].includes(key);
+        layer === "infrastructure" && !["line", "metal", "darkMetal"].includes(key);
       m.transparent = fade;
-      m.opacity = fade ? 0.23 : 1;
+      m.opacity = fade ? 0.2 : 1;
       m.depthWrite = !fade;
       m.needsUpdate = true;
     }
   }, [layer, resources]);
+
   useEffect(
     () => () => {
       resources.textures.forEach((t) => t.dispose());
@@ -258,25 +641,30 @@ function DistrictArchitecture({ layer }: { layer: DistrictLayer }) {
     },
     [resources],
   );
+
   const ground = useMemo(() => {
-    const g = new THREE.PlaneGeometry(340, 280, 120, 100);
+    const g = new THREE.PlaneGeometry(360, 300, 120, 100);
     g.rotateX(-Math.PI / 2);
-    g.translate(0, 0, -80);
+    g.translate(0, 0, -85);
     const p = g.attributes.position;
-    for (let i = 0; i < p.count; i++)
+    for (let i = 0; i < p.count; i++) {
       p.setY(i, landHeight(p.getX(i), p.getZ(i)));
+    }
     g.computeVertexNormals();
     return g;
   }, []);
+
   useEffect(() => () => ground.dispose(), [ground]);
+
   return (
     <group>
       <mesh geometry={ground} receiveShadow>
         <meshStandardMaterial
-          color="#59655e"
-          roughness={0.94}
+          color="#B4B7A6"
+          roughness={0.92}
+          metalness={0.05}
           transparent={layer === "infrastructure"}
-          opacity={layer === "infrastructure" ? 0.18 : 1}
+          opacity={layer === "infrastructure" ? 0.16 : 1}
           depthWrite={layer !== "infrastructure"}
         />
       </mesh>
@@ -295,6 +683,16 @@ function DistrictArchitecture({ layer }: { layer: DistrictLayer }) {
       <Suspense fallback={null}>
         <ApartmentFacades layer={layer} />
       </Suspense>
+      <Suspense fallback={null}><CoastalTrees layer={layer}/></Suspense>
+      <Suspense fallback={null}>
+        <CoastalShrubs layer={layer} />
+      </Suspense>
+      <Suspense fallback={null}>
+        <PromenadeSeating layer={layer} />
+      </Suspense>
+      <Suspense fallback={null}>
+        <StormwaterManholes />
+      </Suspense>
       {layer !== "infrastructure" && (
         <Suspense fallback={null}>
           <StreetLights />
@@ -304,203 +702,26 @@ function DistrictArchitecture({ layer }: { layer: DistrictLayer }) {
   );
 }
 
-function CoastalWater({ paused }: { paused: boolean }) {
-  const time = useRef({ value: 0 });
-  const data = useMemo(() => {
-    const canvas = document.createElement("canvas");
-    canvas.width = canvas.height = 256;
-    const ctx = canvas.getContext("2d")!;
-    const pixels = ctx.createImageData(256, 256);
-    for (let y = 0; y < 256; y++)
-      for (let x = 0; x < 256; x++) {
-        const i = (y * 256 + x) * 4;
-        pixels.data[i] = 128 + Math.sin(x * 0.22 + y * 0.12) * 24;
-        pixels.data[i + 1] = 128 + Math.cos(y * 0.25 + x * 0.07) * 24;
-        pixels.data[i + 2] = 250;
-        pixels.data[i + 3] = 255;
-      }
-    ctx.putImageData(pixels, 0, 0);
-    const normal = new THREE.CanvasTexture(canvas);
-    normal.wrapS = normal.wrapT = THREE.RepeatWrapping;
-    normal.repeat.set(60, 50);
-    const geometry = new THREE.PlaneGeometry(600, 600, 140, 140);
-    geometry.rotateX(-Math.PI / 2);
-    const material = new THREE.MeshPhysicalMaterial({
-      color: "#35525a",
-      roughness: 0.23,
-      metalness: 0,
-      normalMap: normal,
-      normalScale: new THREE.Vector2(0.35, 0.35),
-      ior: 1.333,
-      clearcoat: 1,
-      clearcoatRoughness: 0.18,
-      envMapIntensity: 1.45,
-    });
-    material.onBeforeCompile = (shader) => {
-      shader.uniforms.uTime = time.current;
-      shader.vertexShader = "uniform float uTime;\n" + shader.vertexShader;
-      shader.vertexShader = shader.vertexShader.replace(
-        "#include <begin_vertex>",
-        `vec3 transformed=vec3(position); transformed.y += sin(position.x*.19+uTime*.6)*.13 + sin(position.z*.24-uTime*.48)*.1;`,
-      );
-      shader.vertexShader = shader.vertexShader.replace(
-        "#include <beginnormal_vertex>",
-        `vec3 objectNormal=normalize(vec3(-.0247*cos(position.x*.19+uTime*.6),1.,-.024*cos(position.z*.24-uTime*.48)));`,
-      );
-    };
-    return { normal, geometry, material };
-  }, []);
-  useFrame((_, delta) => {
-    if (!paused) {
-      time.current.value += Math.min(delta, 0.05);
-      data.normal.offset.set(
-        time.current.value * 0.005,
-        time.current.value * 0.008,
-      );
-    }
-  });
-  useEffect(
-    () => () => {
-      data.geometry.dispose();
-      data.material.dispose();
-      data.normal.dispose();
-    },
-    [data],
-  );
-  return (
-    <mesh
-      position={[0, -0.08, 85]}
-      geometry={data.geometry}
-      material={data.material}
-      receiveShadow
-    />
-  );
-}
-
-function Weather({
-  paused,
-  intensity,
-}: {
-  paused: boolean;
-  intensity: number;
-}) {
-  const rain = useRef<THREE.InstancedMesh>(null),
-    splashes = useRef<THREE.InstancedMesh>(null),
-    clock = useRef(0);
-  const dummy = useMemo(() => new THREE.Object3D(), []);
-  const particles = useMemo(
-    () =>
-      Array.from({ length: 480 }, (_, i) => {
-        const x = ((i * 37.31) % 130) - 65,
-          z = ((i * 17.13) % 105) - 55;
-        const building = BLOCKS.find(
-          (b) => Math.abs(x - b.x) < b.w / 2 && Math.abs(z - b.z) < b.d / 2,
-        );
-        return {
-          x,
-          z,
-          floor: building
-            ? landHeight(x, z) + building.h
-            : Math.max(0.1, landHeight(x, z)),
-          phase: ((i * 17) % 79) / 79,
-        };
-      }),
-    [],
-  );
-  useFrame((_, delta) => {
-    if (!paused) clock.current += Math.min(delta, 0.05);
-    const t = clock.current;
-    const count = Math.round(480 * Math.min(1, intensity / 45));
-    if (rain.current) {
-      rain.current.count = count;
-      particles.forEach((p, i) => {
-        const phase = (p.phase + t * 0.45) % 1;
-        dummy.position.set(
-          p.x + phase * 1.4,
-          p.floor + (1 - phase) * 32,
-          p.z + phase * 0.5,
-        );
-        dummy.rotation.set(0.035, 0, -0.045);
-        dummy.scale.set(0.014, 0.22 + ((i % 5) / 5) * 0.22, 0.014);
-        dummy.updateMatrix();
-        rain.current!.setMatrixAt(i, dummy.matrix);
-      });
-      rain.current.instanceMatrix.needsUpdate = true;
-    }
-    if (splashes.current) {
-      splashes.current.count = intensity > 0 ? 40 : 0;
-      for (let i = 0; i < 40; i++) {
-        const p = particles[i * 11],
-          phase = (t * 0.75 + p.phase) % 1;
-        dummy.position.set(p.x, p.floor + 0.035, p.z);
-        dummy.rotation.set(-Math.PI / 2, 0, 0);
-        dummy.scale.setScalar(0.03 + phase * 0.28);
-        dummy.updateMatrix();
-        splashes.current.setMatrixAt(i, dummy.matrix);
-      }
-      splashes.current.instanceMatrix.needsUpdate = true;
-    }
-  });
-  return (
-    <group>
-      <instancedMesh
-        ref={rain}
-        args={[undefined, undefined, 480]}
-        frustumCulled={false}
-      >
-        <boxGeometry args={[1, 1, 1]} />
-        <meshBasicMaterial
-          color="#b5ced2"
-          transparent
-          opacity={0.25}
-          depthWrite={false}
-        />
-      </instancedMesh>
-      <instancedMesh
-        ref={splashes}
-        args={[undefined, undefined, 40]}
-        frustumCulled={false}
-      >
-        <ringGeometry args={[0.85, 1, 12]} />
-        <meshBasicMaterial
-          color="#c4d2cc"
-          transparent
-          opacity={0.13}
-          depthWrite={false}
-          side={THREE.DoubleSide}
-        />
-      </instancedMesh>
-    </group>
-  );
-}
-
 function channelRibbon(curve: THREE.CatmullRomCurve3, width: number) {
-  const vertices: number[] = [],
-    indices: number[] = [],
-    uv: number[] = [];
-  for (let i = 0; i <= 60; i++) {
-    const t = i / 60,
-      p = curve.getPoint(t),
-      d = curve.getTangent(t);
-    for (const side of [-1, 1]) {
-      vertices.push(
-        p.x - d.z * width * side,
-        p.y + 0.02,
-        p.z + d.x * width * side,
-      );
-      uv.push(side === -1 ? 0 : 1, t * 20);
-    }
-    if (i < 60) {
+  const N = 40;
+  const positions: number[] = [];
+  const indices: number[] = [];
+  for (let i = 0; i <= N; i++) {
+    const p = curve.getPoint(i / N);
+    const t = curve.getTangent(i / N);
+    const sx = -t.z * width;
+    const sz = t.x * width;
+    positions.push(p.x + sx, p.y, p.z + sz, p.x - sx, p.y, p.z - sz);
+    if (i < N) {
       const k = i * 2;
       indices.push(k, k + 1, k + 2, k + 1, k + 3, k + 2);
     }
   }
-  const g = new THREE.BufferGeometry();
-  g.setAttribute("position", new THREE.Float32BufferAttribute(vertices, 3));
-  g.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2));
-  g.setIndex(indices);
-  g.computeVertexNormals();
-  return g;
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
+  geometry.setIndex(indices);
+  geometry.computeVertexNormals();
+  return geometry;
 }
 
 function DrainNetwork({
@@ -514,17 +735,19 @@ function DrainNetwork({
   paused: boolean;
   flowEnabled: boolean;
 }) {
-  const ticks = useRef<THREE.InstancedMesh>(null),
-    time = useRef(0),
-    dummy = useMemo(() => new THREE.Object3D(), []);
+  const ticks = useRef<THREE.InstancedMesh>(null);
+  const time = useRef(0);
+  const dummy = useMemo(() => new THREE.Object3D(), []);
+
   const paths = useMemo(
     () =>
       CATCHMENT_EDGES.map((edge) => {
-        const a = nodePosition(edge.fromId),
-          b = nodePosition(edge.toId);
+        const a = nodePosition(edge.fromId);
+        const b = nodePosition(edge.toId);
         const mid = a.clone().lerp(b, 0.5);
         mid.x += (edge.tier === "direct" ? -1 : 1) * 1.1;
         const route = new THREE.CatmullRomCurve3([a, mid, b]);
+
         const routePoints = route.getPoints(35).map((p) => {
           p.y =
             p.z > shoreline(p.x) - 1
@@ -533,7 +756,7 @@ function DrainNetwork({
           return p;
         });
         const curve = new THREE.CatmullRomCurve3(routePoints);
-        const bed = channelRibbon(curve, edge.tier === "trunk" ? 0.52 : 0.4);
+        const bed = channelRibbon(curve, edge.tier === "trunk" ? 0.54 : 0.42);
         const banks = [-1, 1].map((side) => {
           const p = curve.getPoints(40);
           p.forEach((v, i) => {
@@ -542,29 +765,29 @@ function DrainNetwork({
             v.z += tangent.x * side * 0.7;
             v.y += 0.12;
           });
-          return new THREE.TubeGeometry(
-            new THREE.CatmullRomCurve3(p),
-            40,
-            0.14,
-            4,
-            false,
-          );
+          return new THREE.TubeGeometry(new THREE.CatmullRomCurve3(p), 40, 0.14, 4, false);
         });
-        const pipeCurve = new THREE.CatmullRomCurve3([
-          a.clone().add(new THREE.Vector3(0, -2, 0)),
-          mid.clone().add(new THREE.Vector3(0, -2, 0)),
-          b.clone().add(new THREE.Vector3(0, -1, 0)),
-        ]);
+
+        // Underground stormwater collector pipes sit strictly below terrain grade
+        const undergroundPts = route.getPoints(16).map((p, idx, arr) => {
+          const surfaceY = landHeight(p.x, p.z);
+          const isOutfallEnd = idx === arr.length - 1 && b.z > 14;
+          return new THREE.Vector3(p.x, isOutfallEnd ? 0.35 : surfaceY - 2.25, p.z);
+        });
+        const pipeCurve = new THREE.CatmullRomCurve3(undergroundPts);
+
         return {
           edge,
           curve,
           bed,
           banks,
-          pipe: new THREE.TubeGeometry(pipeCurve, 40, 0.56, 12, false),
+          pipeCurve,
+          pipe: new THREE.TubeGeometry(pipeCurve, 40, 0.52, 16, false),
         };
       }),
     [],
   );
+
   useEffect(
     () => () =>
       paths.forEach((p) => {
@@ -574,16 +797,17 @@ function DrainNetwork({
       }),
     [paths],
   );
+
   useFrame((_, delta) => {
     if (!paused) time.current += Math.min(delta, 0.05);
     if (!ticks.current) return;
     ticks.current.count = flowEnabled ? paths.length * 14 : 0;
     paths.forEach((p, k) => {
       for (let i = 0; i < 14; i++) {
-        const t = (i / 14 + time.current * 0.035) % 1,
-          pos = p.curve.getPoint(t);
-        dummy.position.copy(pos).add(new THREE.Vector3(0, 0.05, 0));
-        dummy.scale.set(0.12, 0.035, 0.18);
+        const t = (i / 14 + time.current * 0.036) % 1;
+        const pos = (layer === "infrastructure" ? p.pipeCurve : p.curve).getPoint(t);
+        dummy.position.copy(pos).add(new THREE.Vector3(0, 0.06, 0));
+        dummy.scale.set(0.13, 0.035, 0.2);
         dummy.rotation.set(0, 0, 0);
         dummy.updateMatrix();
         ticks.current!.setMatrixAt(k * 14 + i, dummy.matrix);
@@ -591,62 +815,76 @@ function DrainNetwork({
     });
     ticks.current.instanceMatrix.needsUpdate = true;
   });
+
   return (
     <group>
+      {layer === "infrastructure" && CATCHMENT_NODES.filter(n=>!n.isOutfall).map(n=>{
+        const p = nodePosition(n.id);
+        return <mesh key={n.id} position={[p.x,p.y-1.05,p.z]} renderOrder={5}>
+          <cylinderGeometry args={[.37,.37,2.1,16,1,true]}/>
+          <meshStandardMaterial color="#A9BBB0" metalness={.2} roughness={.3} transparent opacity={.72} depthTest={false} depthWrite={false} side={THREE.DoubleSide}/>
+        </mesh>;
+      })}
       {paths.map((p) => {
-        const active =
-          !selected || p.edge.fromId === selected || p.edge.toId === selected;
+        const active = !selected || p.edge.fromId === selected || p.edge.toId === selected;
         return (
           <group key={p.edge.id} userData={{ connection: p.edge.id }}>
             <mesh geometry={p.bed}>
               <meshPhysicalMaterial
-                color={active ? "#315053" : "#445052"}
-                roughness={0.3}
-                clearcoat={0.65}
+                color={active ? "#1A4D61" : "#2D3D4A"}
+                roughness={0.22}
+                clearcoat={0.8}
+                clearcoatRoughness={0.12}
                 side={THREE.DoubleSide}
               />
             </mesh>
             {p.banks.map((g, i) => (
               <mesh key={i} geometry={g} castShadow>
-                <meshStandardMaterial color="#a1aaa4" roughness={0.85} />
+                <meshStandardMaterial color="#7B8EA1" roughness={0.82} />
               </mesh>
             ))}
             {layer === "infrastructure" && (
-              <mesh geometry={p.pipe}>
+              <mesh geometry={p.pipe} renderOrder={5}>
                 <meshStandardMaterial
-                  color={active ? "#aaa997" : "#677578"}
-                  roughness={0.8}
+                  color={active ? "#8CADA2" : "#9DABA2"}
+                  transparent opacity={0.85} depthTest={false} depthWrite={false}
+                  emissive={active ? "#476C65" : "#000000"}
+                  emissiveIntensity={active ? 0.12 : 0}
+                  metalness={0.45}
+                  roughness={0.35}
                 />
               </mesh>
             )}
           </group>
         );
       })}
+
       <instancedMesh
         ref={ticks}
         args={[undefined, undefined, paths.length * 14]}
         frustumCulled={false}
       >
-        <sphereGeometry args={[1, 5, 4]} />
-        <meshBasicMaterial color="#a7c2b8" transparent opacity={0.5} />
+        <sphereGeometry args={[1, 6, 4]} />
+        <meshBasicMaterial color="#9BD3D5" transparent opacity={0.62} />
       </instancedMesh>
-      {/* Concrete headwall and real culvert aperture at the existing outfall endpoint. */}
+
+      {/* Reinforced seawall culvert headwall and discharge aperture at outfall endpoint */}
       <group position={[22.5, 0.45, 18]}>
-        <mesh position={[0, 0.25, 0]}>
-          <boxGeometry args={[4.5, 2.2, 1.4]} />
-          <meshStandardMaterial color="#8e9995" roughness={0.9} />
+        <mesh position={[0, 0.25, 0]} castShadow receiveShadow>
+          <boxGeometry args={[4.6, 2.25, 1.45]} />
+          <meshStandardMaterial color="#7B8D9E" roughness={0.86} />
         </mesh>
-        <mesh position={[0, 0.12, 0.72]} rotation={[Math.PI / 2, 0, 0]}>
-          <cylinderGeometry args={[0.85, 0.85, 0.04, 28]} />
-          <meshStandardMaterial color="#152d34" roughness={0.9} />
+        <mesh position={[0, 0.12, 0.74]} rotation={[Math.PI / 2, 0, 0]}>
+          <cylinderGeometry args={[0.88, 0.88, 0.05, 28]} />
+          <meshStandardMaterial color="#0A1724" roughness={0.92} />
         </mesh>
-        <mesh position={[0, -0.35, 2]} rotation={[-Math.PI / 2, 0, 0]}>
-          <planeGeometry args={[2.1, 4]} />
+        <mesh position={[0, -0.35, 2.2]} rotation={[-Math.PI / 2, 0, 0]}>
+          <planeGeometry args={[2.3, 4.4]} />
           <meshPhysicalMaterial
-            color="#8aaba8"
+            color="#83B8CD"
             transparent
-            opacity={0.3}
-            roughness={0.3}
+            opacity={0.28}
+            roughness={0.2}
             depthWrite={false}
           />
         </mesh>
@@ -671,34 +909,34 @@ function StationMarkers({
   return (
     <group>
       {CATCHMENT_NODES.map((n) => {
-        const p = nodePosition(n.id),
-          risk = risks?.get(n.id),
-          active = selected === n.id,
-          color =
-            layer === "risk"
-              ? getRiskPaletteColor(
-                  risk?.category,
-                  n.isOutfall,
-                  n.nodeType === "junction",
-                )
-              : active
-                ? "#83c8b8"
-                : "#d4c19a";
+        const p = nodePosition(n.id);
+        const risk = risks?.get(n.id);
+        const active = selected === n.id;
+        const color =
+          layer === "risk"
+            ? getRiskPaletteColor(
+                risk?.category,
+                n.isOutfall,
+                n.nodeType === "junction",
+              )
+            : active
+              ? "#9BD3D5"
+              : "#DCE6EF";
         return (
           <group key={n.id} position={p}>
             {!n.isOutfall && (
               <group>
                 <mesh position={[0, 0.12, 0]} receiveShadow>
                   <boxGeometry args={[1.8, 0.22, 1.4]} />
-                  <meshStandardMaterial color="#7f8b89" roughness={0.88} />
+                  <meshStandardMaterial color="#6D7E8F" roughness={0.86} />
                 </mesh>
                 {Array.from({ length: 10 }, (_, i) => (
                   <mesh key={i} position={[-0.76 + i * 0.17, 0.25, 0]}>
                     <boxGeometry args={[0.07, 0.06, 1.25]} />
                     <meshStandardMaterial
-                      color="#3a484c"
-                      metalness={0.75}
-                      roughness={0.55}
+                      color="#263442"
+                      metalness={0.82}
+                      roughness={0.45}
                     />
                   </mesh>
                 ))}
@@ -722,14 +960,14 @@ function StationMarkers({
               }}
             >
               <ringGeometry
-                args={[active ? 1.35 : 0.95, active ? 1.5 : 1.04, 48]}
+                args={[active ? 1.35 : 0.95, active ? 1.52 : 1.05, 48]}
               />
               <meshStandardMaterial
                 color={color}
                 emissive={color}
-                emissiveIntensity={layer === "risk" ? 0.2 : 0.05}
-                metalness={0.6}
-                roughness={0.3}
+                emissiveIntensity={layer === "risk" ? 0.26 : active ? 0.22 : 0.08}
+                metalness={0.68}
+                roughness={0.28}
                 side={THREE.DoubleSide}
               />
             </mesh>
@@ -785,17 +1023,19 @@ export function DistrictCamera({
   onManual?: () => void;
   onReady?: () => void;
 }) {
-  const controls = useRef<OrbitControlsImpl>(null),
-    manual = useRef(false),
-    moving = useRef(true),
-    elapsed = useRef(0),
-    goal = useRef(new THREE.Vector3()),
-    target = useRef(new THREE.Vector3());
+  const controls = useRef<OrbitControlsImpl>(null);
+  const manual = useRef(false);
+  const moving = useRef(true);
+  const elapsed = useRef(0);
+  const goal = useRef(new THREE.Vector3());
+  const target = useRef(new THREE.Vector3());
   const { size, camera, invalidate, performance } = useThree();
   const pausedRef = useRef(paused);
+
   useEffect(() => {
     pausedRef.current = paused;
   }, [paused]);
+
   useEffect(() => {
     const aspect = size.width / size.height;
     if (preset === "station" && selected) {
@@ -840,6 +1080,7 @@ export function DistrictCamera({
     invalidate,
     onReady,
   ]);
+
   useFrame((state, delta) => {
     if (!controls.current) return;
     if (pausedRef.current) {
@@ -850,19 +1091,19 @@ export function DistrictCamera({
       camera.position.lerp(goal.current, 1 - Math.exp(-delta * 2.4));
       controls.current.target.lerp(target.current, 1 - Math.exp(-delta * 2.4));
       controls.current.update();
-      if (camera.position.distanceTo(goal.current) < 0.08)
-        moving.current = false;
+      if (camera.position.distanceTo(goal.current) < 0.08) moving.current = false;
       state.invalidate();
     } else if (hero && !paused && !manual.current) {
       elapsed.current += delta;
       camera.position.x =
         goal.current.x +
-        Math.sin(elapsed.current * 0.08) * 1.2 +
-        state.pointer.x * 0.45;
-      camera.position.y = goal.current.y + state.pointer.y * 0.2;
+        Math.sin(elapsed.current * 0.08) * 1.4 +
+        state.pointer.x * 0.48;
+      camera.position.y = goal.current.y + state.pointer.y * 0.22;
       controls.current.update();
     }
   });
+
   return (
     <OrbitControls
       ref={controls}
@@ -889,24 +1130,29 @@ export function DistrictCamera({
 }
 
 function DistrictTelemetry() {
-  const { gl } = useThree();
+  const { gl, camera } = useThree();
   const last = useRef(0);
-  useFrame(({ camera, clock }) => {
-    if (clock.elapsedTime - last.current < 0.2) return;
+  useFrame(({ camera: activeCam, clock }) => {
+    if (clock.elapsedTime - last.current < 0.08) return;
     last.current = clock.elapsedTime;
-    gl.domElement.dataset.camera = camera.position
+    gl.domElement.dataset.camera = activeCam.position
       .toArray()
       .map((n) => n.toFixed(2))
       .join(",");
     gl.domElement.dataset.triangles = String(gl.info.render.triangles);
   });
   useEffect(() => {
+    gl.domElement.dataset.camera = camera.position
+      .toArray()
+      .map((n) => n.toFixed(2))
+      .join(",");
     gl.domElement.dataset.networkEdges = JSON.stringify(
       CATCHMENT_EDGES.map((e) => e.id),
     );
-  }, [gl]);
+  }, [gl, camera]);
   return null;
 }
+
 function LitterDetail() {
   return (
     <group position={[-17.5, 1.95, 14.5]}>
@@ -918,10 +1164,9 @@ function LitterDetail() {
         >
           <boxGeometry args={[0.12 + (i % 3) * 0.04, 0.035, 0.08]} />
           <meshStandardMaterial
-            color={
-              i % 3 === 0 ? "#b3c0be" : i % 3 === 1 ? "#8b795d" : "#798d93"
-            }
-            roughness={0.8}
+            color={i % 3 === 0 ? "#BFCEDB" : i % 3 === 1 ? "#83B8CD" : "#73C9AE"}
+            roughness={0.55}
+            metalness={0.1}
           />
         </mesh>
       ))}
@@ -939,6 +1184,7 @@ export function CoastalDistrict({
   onHover,
   markers = false,
   flowEnabled = true,
+  lowPower = false,
 }: {
   paused?: boolean;
   rainfall?: number;
@@ -949,18 +1195,25 @@ export function CoastalDistrict({
   onHover?: (id: string | null) => void;
   markers?: boolean;
   flowEnabled?: boolean;
+  lowPower?: boolean;
 }) {
   return (
     <>
-      <color attach="background" args={["#82959e"]} />
-      <fog attach="fog" args={["#82959e", 110, 270]} />
-      <hemisphereLight args={["#c5d6df", "#6c7165", 1.3]} />
+      <RendererLifecycle/>
+      <color attach="background" args={["#ECEFEA"]} />
+      <fog attach="fog" args={["#E5E1D7", 150, 320]} />
+      <AtmosphereSkyDome
+        zenithColor="#DCE8E4"
+        midColor="#ECEFEA"
+        horizonColor="#F5F3EE"
+      />
+      <hemisphereLight args={["#FDFCF9", "#A9BBB0", .9]} />
       <directionalLight
         position={[-45, 85, 35]}
-        intensity={2.1}
-        color="#e6f0f3"
-        castShadow
-        shadow-mapSize={[2048, 2048]}
+        intensity={2.5}
+        color="#FFF1D8"
+        castShadow={!lowPower}
+        shadow-mapSize={lowPower ? [512, 512] : [2048, 2048]}
         shadow-camera-left={-95}
         shadow-camera-right={95}
         shadow-camera-top={90}
@@ -969,23 +1222,23 @@ export function CoastalDistrict({
         shadow-bias={-0.0004}
         shadow-normalBias={0.06}
       />
+      <directionalLight position={[55, 34, 48]} intensity={.55} color="#DCE8E4" />
+      {!lowPower && (
+        <Suspense fallback={null}>
+          <LocalEnvironment file="/assets/flagship/cannon_1k.hdr" intensity={0.65}/>
+        </Suspense>
+      )}
       <Suspense fallback={null}>
-        <Environment
-          files="/assets/flagship/cannon_1k.hdr"
-          environmentIntensity={0.85}
-        />
+        <DistrictArchitecture layer={layer} rainfall={rainfall} />
       </Suspense>
-      <Suspense fallback={null}>
-        <DistrictArchitecture layer={layer} />
-      </Suspense>
-      <CoastalWater paused={paused} />
+      <CoastalWaterSurface paused={paused} rainfall={rainfall} segments={lowPower ? [44, 44] : [150, 150]} />
       <DrainNetwork
         layer={layer}
         selected={selected}
         paused={paused}
         flowEnabled={flowEnabled}
       />
-      <Weather paused={paused} intensity={rainfall} />
+      <RainfallAndRipples paused={paused} intensity={rainfall} maxDrops={lowPower ? 140 : 560} />
       {markers && (
         <StationMarkers
           selected={selected}

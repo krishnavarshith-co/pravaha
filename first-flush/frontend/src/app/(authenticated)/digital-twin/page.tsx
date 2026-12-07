@@ -6,6 +6,7 @@ import dynamic from "next/dynamic";
 import { AlertTriangle, GitFork, Info, Box, Layers, Map as MapIcon, RefreshCw, Sliders, Maximize2, Minimize2, X, Search } from "lucide-react";
 import toast from "react-hot-toast";
 import { api } from "@/lib/api";
+import { useDemo } from "@/components/demo/DemoContext";
 import type { MonitoringLocation, Observation, RiskAssessment } from "@/lib/types";
 import { formatDateTime, getErrorMessage, getRiskColor } from "@/lib/utils";
 import {
@@ -26,6 +27,7 @@ const DigitalTwinMap = dynamic(() => import("@/components/maps/DigitalTwinMap"),
 });
 
 export default function DigitalTwinPage() {
+  const { demoState, scenarioVersion } = useDemo();
   const [locations, setLocations] = useState<MonitoringLocation[]>([]);
   const [risks, setRisks] = useState<Map<string, RiskAssessment>>(new Map());
   const [observations, setObservations] = useState<Observation[]>([]);
@@ -44,12 +46,13 @@ export default function DigitalTwinPage() {
   const [search, setSearch] = useState("");
 
   // Scenario Controls
-  const [rainfallMmHr, setRainfallMmHr] = useState<number>(24);
+  const [rainfallMmHr, setRainfallMmHr] = useState<number>(26);
   const [dryDays, setDryDays] = useState<number>(12);
   const [includeRainfall, setIncludeRainfall] = useState(true);
   const [includeDryDays, setIncludeDryDays] = useState(true);
 
   useEffect(() => {
+    let active = true;
     const init = async () => {
       try {
         const [locs, latestRisks, obsList] = await Promise.all([
@@ -57,6 +60,7 @@ export default function DigitalTwinPage() {
           api.getLatestRisks().catch(() => []),
           api.getObservations({ limit: 30 }).catch(() => []),
         ]);
+        if (!active) return;
         if (window.innerWidth < 768) { setShowControls(false); setShowDetails(false); setShowLabels(false); }
         setLocations(locs);
         const rMap = new Map<string, RiskAssessment>();
@@ -64,16 +68,31 @@ export default function DigitalTwinPage() {
         setRisks(rMap);
         setObservations(obsList);
         const firstMonitored = locs.find((l) => l.is_monitored) || locs[0];
-        if (firstMonitored) setSelected(firstMonitored);
+        setSelected((prev) => prev || firstMonitored || null);
       } catch (err: unknown) {
-        setLoadError(getErrorMessage(err, "Failed to load Digital Twin"));
-        toast.error(getErrorMessage(err, "Failed to load Digital Twin"));
+        if (active) {
+          setLoadError(getErrorMessage(err, "Failed to load Digital Twin"));
+          toast.error(getErrorMessage(err, "Failed to load Digital Twin"));
+        }
       } finally {
-        setLoading(false);
+        if (active) setLoading(false);
       }
     };
     init();
-  }, []);
+    return () => { active = false; };
+  }, [scenarioVersion]);
+
+  const [syncedDemoStamp, setSyncedDemoStamp] = useState("");
+  const currentDemoStamp = `${scenarioVersion}|${demoState?.scenario_key || ""}|${demoState?.active_rainfall_mm_hr ?? ""}|${demoState?.forecast_peak_mm_hr ?? ""}|${demoState?.dry_days ?? ""}`;
+  if (demoState && currentDemoStamp !== syncedDemoStamp) {
+    setSyncedDemoStamp(currentDemoStamp);
+    const scenarioRain =
+      demoState.scenario_key === "unexpected"
+        ? demoState.active_rainfall_mm_hr
+        : demoState.forecast_peak_mm_hr;
+    setRainfallMmHr(scenarioRain);
+    setDryDays(demoState.dry_days);
+  }
 
   const monitoredLocations = useMemo(
     () => locations.filter((l) => l.is_monitored),
@@ -129,7 +148,20 @@ export default function DigitalTwinPage() {
         <button className="btn-secondary" aria-expanded={showControls} onClick={() => { setShowControls(!showControls); if (window.innerWidth < 768) setShowDetails(false); }}><Layers size={16}/> Layers & scenario</button>
         <button className="btn-secondary" aria-expanded={showDetails} onClick={() => { setShowDetails(!showDetails); if (window.innerWidth < 768) setShowControls(false); }}>Site details</button>
       </div>
-      {viewMode === "3d" && <div className="twin-diorama-stage"><TwinDiorama embedded/></div>}
+      {viewMode === "3d" && (
+        <div className="twin-diorama-stage">
+          <TwinDiorama
+            embedded
+            externalMode={
+              demoState?.scenario_key === "recovery"
+                ? "normal"
+                : (demoState?.scenario_key as "normal" | "forecast" | "unexpected" | undefined)
+            }
+            externalRainfallMmHr={includeRainfall ? rainfallMmHr : 0}
+            externalDryDays={includeDryDays ? dryDays : 0}
+          />
+        </div>
+      )}
       {/* Main Grid */}
       <div className={`twin-body ${viewMode === "3d" ? "panel-hidden" : ""}`}>
         <div className="twin-map-wrap">
@@ -148,14 +180,14 @@ export default function DigitalTwinPage() {
                 />
               ) : (
                 <div className="topology-canvas w-full h-full flex flex-col justify-center">
-                  <svg viewBox="0 0 800 380" className="w-full h-full" role="img" aria-label="Conceptual drainage connectivity"><defs><marker id="flow-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse"><path d="M 0 0 L 10 5 L 0 10 z" fill="#83d9c8"/></marker></defs>
+                  <svg viewBox="0 0 800 380" className="w-full h-full" role="img" aria-label="Conceptual drainage connectivity"><defs><marker id="flow-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse"><path d="M 0 0 L 10 5 L 0 10 z" fill="#476C65"/></marker></defs>
                     {/* Flow edges */}
                     {locations.flatMap((loc) => {
                       const positions: Record<string, [number, number]> = {"loc-001":[130,75],"loc-002":[130,175],"loc-003":[130,275],"loc-004":[280,325],"junc-001":[410,175],"loc-005":[560,175],"outfall-001":[705,225]};
                       return loc.downstream_connections.map((id) => {
                         const a = positions[loc.id], b = positions[id];
                         if (!a || !b) return null;
-                        return <path key={`${loc.id}-${id}`} d={`M ${a[0]} ${a[1]} Q ${a[0]+90} ${b[1]} ${b[0]} ${b[1]}`} fill="none" stroke="#83d9c8" strokeOpacity={selected?.id === loc.id ? 1 : .4} strokeWidth={selected?.id === loc.id ? 4 : 2} markerEnd="url(#flow-arrow)"/>;
+                        return <path key={`${loc.id}-${id}`} d={`M ${a[0]} ${a[1]} Q ${a[0]+90} ${b[1]} ${b[0]} ${b[1]}`} fill="none" stroke="#476C65" strokeOpacity={selected?.id === loc.id ? 1 : .42} strokeWidth={selected?.id === loc.id ? 4 : 2} markerEnd="url(#flow-arrow)"/>;
                       });
                     })}
 
@@ -175,8 +207,8 @@ export default function DigitalTwinPage() {
                       const color = loc.is_monitored
                         ? getRiskColor(r?.risk_category)
                         : loc.is_outfall
-                        ? "#D6BC8C"
-                        : "#83D9C8";
+                        ? "#A18C65"
+                        : "#476C65";
 
                       return (
                         <g
@@ -191,14 +223,14 @@ export default function DigitalTwinPage() {
                             r={loc.is_monitored ? (isSel ? 18 : 14) : 11}
                             fill={color}
                             fillOpacity={loc.is_monitored ? 0.85 : 0.45}
-                            stroke={isSel ? "#F6F8F6" : color}
+                            stroke={isSel ? "#202D2B" : color}
                             strokeWidth={isSel ? 3 : 1.5}
                           />
                           <text
                             x={pos.x}
                             y={pos.y + 28}
                             textAnchor="middle"
-                            fill="#F6F8F6"
+                            fill="#202D2B"
                             fontSize="11"
                             fontFamily="monospace"
                           >
@@ -208,7 +240,7 @@ export default function DigitalTwinPage() {
                             x={pos.x}
                             y={pos.y + 41}
                             textAnchor="middle"
-                            fill="#9BAFB1"
+                            fill="#65736D"
                             fontSize="10"
                           >
                             {loc.is_monitored
@@ -238,11 +270,11 @@ export default function DigitalTwinPage() {
                     {cat}
                   </span>
                 ))}
-                <span className="inline-flex items-center gap-1.5 text-sea-glass">
-                  <span className="w-2.5 h-2.5 rounded-full bg-sea-glass/60" /> Supporting Junction
+                <span className="inline-flex items-center gap-1.5 text-glacier-blue">
+                  <span className="w-2.5 h-2.5 rounded-full bg-glacier-blue/70" /> Supporting Junction
                 </span>
-                <span className="inline-flex items-center gap-1.5 text-champagne">
-                  <span className="w-2.5 h-2.5 rounded-full bg-champagne/70" /> Coastal Outfall
+                <span className="inline-flex items-center gap-1.5 text-glacial-platinum">
+                  <span className="w-2.5 h-2.5 rounded-full bg-glacial-platinum/80" /> Coastal Outfall
                 </span>
               </div>
             </div>
@@ -264,10 +296,10 @@ export default function DigitalTwinPage() {
           <GlassPanel className="space-y-4">
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-2">
-                <Sliders className="w-4 h-4 text-emerald-aqua" />
-                <h2 className="font-semibold text-soft-ivory">Scenario Simulation</h2>
+                <Sliders className="w-4 h-4 text-ocean-crystal" />
+                <h2 className="font-semibold text-ink-primary">Scenario Simulation</h2>
               </div>
-              <span className="text-[10px] px-2 py-0.5 rounded-full bg-champagne/15 text-champagne">
+              <span className="text-[10px] px-2 py-0.5 rounded-full bg-risk-moderate/15 text-risk-moderate">
                 Simulated
               </span>
             </div>
@@ -352,15 +384,15 @@ export default function DigitalTwinPage() {
                     score={selectedRisk?.total_risk_score}
                   />
                 ) : (
-                  <span className="text-xs px-2.5 py-1 rounded-full bg-champagne/15 text-champagne uppercase">
+                  <span className="text-xs px-2.5 py-1 rounded-full bg-ocean-crystal/15 text-ocean-crystal uppercase">
                     {selected.node_type}
                   </span>
                 )}
               </div>
 
-              <p className="text-sm text-muted-silver leading-relaxed">{selected.description}</p>
+              <p className="text-sm text-ink-secondary leading-relaxed">{selected.description}</p>
               <div className="site-freshness"><span>Latest inspection</span><strong>{selectedObs[0] ? formatDateTime(selectedObs[0].observation_date) : "No observations available"}</strong></div>
-              <p className="text-xs text-champagne">Risk is an illustrative prioritization score, not a calibrated flood probability.</p>
+              <p className="text-xs text-glacial-platinum">Risk is an illustrative prioritization score, not a calibrated flood probability.</p>
 
               <dl className="grid grid-cols-2 gap-2.5 text-xs pt-2 border-t border-white/10">
                 <div>
@@ -403,7 +435,7 @@ export default function DigitalTwinPage() {
                       </div>
                       <div className="h-1.5 rounded-full bg-white/10 overflow-hidden">
                         <div
-                          className="h-full bg-emerald-aqua rounded-full"
+                          className="h-full bg-ocean-crystal rounded-full"
                           style={{ width: `${Math.min(100, (val.contribution ?? 0) * 2.5)}%` }}
                         />
                       </div>

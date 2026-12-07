@@ -14,7 +14,7 @@ from app.config import get_settings
 
 from app.auth import get_current_user, require_role
 from app.database import get_db
-from app.models import AuditLog, MonitoringLocation, Request, RiskAssessment, User, RainEvent
+from app.models import AuditLog, DemoSessionState, MonitoringLocation, Request, RiskAssessment, User, RainEvent
 from app.rainclock import schedule_interventions
 from app.schemas import RainClockDispatchInput, RainClockInput
 
@@ -62,6 +62,10 @@ async def compute_plan(
         )
         risk = risk_res.scalar_one_or_none()
 
+        base_depot_travel = loc.travel_time_from_depot_min
+        if base_depot_travel is not None and data.travel_time_min != 20:
+            base_depot_travel = max(5, round(base_depot_travel * data.travel_time_min / 20))
+
         entry = {
             "id": loc.id,
             "location_id": loc.location_id,
@@ -70,13 +74,21 @@ async def compute_plan(
             "risk_category": risk.risk_category if (risk and risk.risk_category) else "moderate",
             "is_accessible": loc.is_accessible,
             "accessibility_note": loc.accessibility_note,
-            "travel_time_from_depot_min": loc.travel_time_from_depot_min,
+            "travel_time_from_depot_min": base_depot_travel,
             "latitude": loc.latitude,
             "longitude": loc.longitude,
         }
         if loc.location_id in overrides_map:
             entry.update(overrides_map[loc.location_id])
         location_inputs.append(entry)
+
+    effective_rainfall_active = data.rainfall_active
+    safety_lockout_active = False
+    if getattr(current_user, "is_demo", False):
+        demo_state = await db.get(DemoSessionState, "active")
+        if demo_state and demo_state.safety_lockout_active:
+            effective_rainfall_active = True
+            safety_lockout_active = True
 
     plan = schedule_interventions(
         locations=location_inputs,
@@ -85,15 +97,20 @@ async def compute_plan(
         inspection_duration_min=data.inspection_duration_min,
         cleaning_duration_min=data.cleaning_duration_min,
         travel_time_min=data.travel_time_min,
-        rainfall_active=data.rainfall_active,
+        rainfall_active=effective_rainfall_active,
     )
+    if safety_lockout_active:
+        plan["safety_lockout_active"] = True
+        plan["warnings"] = [
+            "Safety lockout active due to unexpected coastal rainfall (34 mm/hr). Supervisor clearance required before resuming in-drain dispatch."
+        ] + list(plan.get("warnings") or [])
     tasks = [task for team in plan["assignments"] for task in team["tasks"]]
     settings = get_settings()
     now = datetime.now(timezone.utc)
     plan["plan_token"] = jwt.encode({
         "purpose": "rainclock_dispatch", "sub": current_user.id,
         "jti": str(uuid.uuid4()), "exp": now + timedelta(minutes=10),
-        "task_hash": _task_hash(tasks), "rainfall_active": data.rainfall_active,
+        "task_hash": _task_hash(tasks), "rainfall_active": effective_rainfall_active,
         "rainfall_start": data.rainfall_start_time.isoformat(),
         "safety_buffer_minutes": plan["safety_buffer_minutes"],
     }, _plan_key(), algorithm=settings.ALGORITHM)
@@ -113,6 +130,14 @@ async def dispatch_approved_plan(
 
 
 async def _dispatch_plan(data: RainClockDispatchInput, db: AsyncSession, current_user: User):
+    if getattr(current_user, "is_demo", False):
+        demo_state = await db.get(DemoSessionState, "active")
+        if demo_state and demo_state.safety_lockout_active:
+            raise HTTPException(
+                status_code=409,
+                detail="Safety lockout is active due to unexpected coastal rainfall. Complete supervisor clearance first.",
+            )
+
     if not data.human_approved:
         raise HTTPException(
             status_code=400,

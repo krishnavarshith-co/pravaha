@@ -59,7 +59,7 @@ export function RainClockSpatialPlan({ plan }: { plan: RainClockPlan | null }) {
           showLabels
         />
         {failed && (
-          <p className="absolute inset-x-4 bottom-4 p-3 bg-obsidian rounded text-sm">
+          <p className="absolute inset-x-4 bottom-4 p-3 bg-atlantic-black rounded text-sm text-ink-primary border border-arctic-silver/15">
             Geographic context unavailable. The computed schedule remains
             available above.
           </p>
@@ -89,7 +89,7 @@ export function RainClockSpatialPlan({ plan }: { plan: RainClockPlan | null }) {
           {task ? (
             <>
               <span className="scenario-tag">FEASIBLE · {task.team_id}</span>
-              <p className="text-sm text-muted-silver mt-4">
+              <p className="text-sm text-ink-secondary mt-4">
                 Priority {task.priority_rank} · risk score{" "}
                 {task.risk_score ?? "unavailable"}. This location fits the
                 selected crew’s schedule with {task.buffer_before_rain_min}{" "}
@@ -114,15 +114,15 @@ export function RainClockSpatialPlan({ plan }: { plan: RainClockPlan | null }) {
           ) : deferred ? (
             <>
               <span className="scenario-tag">DEFERRED</span>
-              <p className="text-sm text-muted-silver mt-4">
+              <p className="text-sm text-ink-secondary mt-4">
                 {deferred.reason}
               </p>
-              <p className="text-sm text-champagne mt-3">
+              <p className="text-sm text-ocean-crystal mt-3">
                 {deferred.alternative}
               </p>
             </>
           ) : (
-            <p className="text-sm text-muted-silver">
+            <p className="text-sm text-ink-secondary">
               Select a monitored location to inspect its feasibility in the
               current plan.
             </p>

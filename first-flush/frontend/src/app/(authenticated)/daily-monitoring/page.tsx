@@ -17,6 +17,7 @@ import {
 } from "lucide-react";
 import toast from "react-hot-toast";
 import { api, resolveUploadUrl } from "@/lib/api";
+import { useDemo } from "@/components/demo/DemoContext";
 import type { MonitoringLocation, Observation } from "@/lib/types";
 import { formatDateTime, formatWeight, getErrorMessage } from "@/lib/utils";
 import { GlassModal, GlassPanel, PageSkeleton } from "@/components/ui/LiquidGlass";
@@ -48,6 +49,7 @@ async function loadMonitoringData(station: string | null) {
 }
 
 function DailyMonitoringContent() {
+  const { isDemoSession, scenarioVersion } = useDemo();
   const station = useSearchParams().get("station");
   const [locations, setLocations] = useState<MonitoringLocation[]>([]);
   const [observations, setObservations] = useState<Observation[]>([]);
@@ -113,7 +115,7 @@ function DailyMonitoringContent() {
     return () => {
       active = false;
     };
-  }, [station]);
+  }, [station, scenarioVersion]);
 
   const resetForm = () => {
     setEditingId(null);
@@ -441,6 +443,33 @@ function DailyMonitoringContent() {
           <section aria-label="Inspection evidence" className="grid md:grid-cols-2 gap-5 border-t border-white/10 pt-5">
             <EvidenceUpload id="before-photo" label="Before-Cleaning Photograph" file={beforeFile} onChange={setBeforeFile} disabled={submitting}/>
             <EvidenceUpload id="after-photo" label="After-Cleaning Photograph" file={afterFile} onChange={setAfterFile} disabled={submitting}/>
+            {isDemoSession && (
+              <div className="md:col-span-2 flex flex-wrap items-center justify-between gap-3 p-3 rounded-xl bg-obsidian/55 border border-white/10 text-xs">
+                <span className="text-muted-silver">
+                  Offline stage helper: preload bundled sample plates (labeled as demonstration evidence, not real field photography).
+                </span>
+                <button
+                  type="button"
+                  onClick={async () => {
+                    try {
+                      const [bRes, aRes] = await Promise.all([
+                        fetch("/assets/demo/worli-before.png"),
+                        fetch("/assets/demo/worli-after.png"),
+                      ]);
+                      const [bBlob, aBlob] = await Promise.all([bRes.blob(), aRes.blob()]);
+                      setBeforeFile(new File([bBlob], "demo-before-sample.png", { type: "image/png" }));
+                      setAfterFile(new File([aBlob], "demo-after-sample.png", { type: "image/png" }));
+                      toast.success("Sample demonstration photos staged for upload");
+                    } catch {
+                      toast.error("Unable to load bundled demo plates");
+                    }
+                  }}
+                  className="btn-secondary text-xs py-1.5 px-3 min-h-[34px]"
+                >
+                  Attach Sample Demo Photos
+                </button>
+              </div>
+            )}
           </section>
           {/* Cleaning & Measured Weight */}
           <div className="space-y-4 pt-2 border-t border-white/10">
@@ -662,24 +691,34 @@ function DailyMonitoringContent() {
           <div className="space-y-4 text-sm">
             {inspectObs.before_photo_url && inspectObs.after_photo_url && <EvidenceComparison before={resolveUploadUrl(inspectObs.before_photo_url)!} after={resolveUploadUrl(inspectObs.after_photo_url)!}/>}
             <div className="grid grid-cols-2 gap-3">
-              {inspectObs.before_photo_url && (
+                {inspectObs.before_photo_url && (
                 <div className="space-y-1">
-                  <span className="text-xs text-muted-silver">Before Cleaning</span>
+                  <span className="text-xs text-muted-silver block">Before Cleaning</span>
                   <img
                     src={resolveUploadUrl(inspectObs.before_photo_url) || ""}
                     alt="Before cleaning field evidence"
                     className="w-full h-36 object-cover rounded-xl border border-white/10"
                   />
+                  {inspectObs.before_photo_url.startsWith("/assets/demo/") && (
+                    <span className="block text-[10px] font-mono text-champagne">
+                      Demonstration evidence — not actual project field evidence
+                    </span>
+                  )}
                 </div>
               )}
               {inspectObs.after_photo_url && (
                 <div className="space-y-1">
-                  <span className="text-xs text-muted-silver">After Cleaning</span>
+                  <span className="text-xs text-muted-silver block">After Cleaning</span>
                   <img
                     src={resolveUploadUrl(inspectObs.after_photo_url) || ""}
                     alt="After cleaning field evidence"
                     className="w-full h-36 object-cover rounded-xl border border-white/10"
                   />
+                  {inspectObs.after_photo_url.startsWith("/assets/demo/") && (
+                    <span className="block text-[10px] font-mono text-champagne">
+                      Demonstration evidence — not actual project field evidence
+                    </span>
+                  )}
                 </div>
               )}
             </div>

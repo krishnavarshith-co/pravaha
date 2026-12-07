@@ -92,6 +92,10 @@ async def get_current_user(
     user = result.scalar_one_or_none()
     if user is None or not user.is_active:
         raise credentials_exception
+    is_demo = bool(payload.get("is_demo"))
+    demo_sid = payload.get("demo_sid")
+    setattr(user, "is_demo", is_demo)
+    setattr(user, "demo_session_id", demo_sid if is_demo else None)
     return user
 
 

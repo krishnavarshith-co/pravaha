@@ -3,7 +3,7 @@ import { useId, useState } from "react";
 import Link from "next/link";
 import Image from "next/image";
 import { AnimatePresence, motion } from "framer-motion";
-import { Camera, CloudRain, ShieldAlert, CheckCircle2 } from "lucide-react";
+import { Camera, CloudRain, ShieldAlert, CheckCircle2, ArrowRight } from "lucide-react";
 import { EvidenceUpload } from "@/components/ui/EvidenceUpload";
 import {
   CATCHMENT_NODES,
@@ -70,6 +70,13 @@ export function SolutionsShowcase() {
               {m.title}
               <small>{m.tag}</small>
             </span>
+            {mode === i && (
+              <motion.span
+                layoutId="solution-tab-indicator"
+                className="pointer-events-none absolute inset-x-0 bottom-[-1px] h-[2px] bg-gradient-to-r from-ocean-crystal to-glacial-platinum"
+                transition={{ duration: 0.3, ease: [0.22, 1, 0.36, 1] }}
+              />
+            )}
           </button>
         ))}
       </div>
@@ -126,14 +133,14 @@ export function SolutionsShowcase() {
               <Link
                 href={current.href}
                 prefetch={false}
-                className="btn-secondary"
+                className="btn-primary"
               >
                 Open{" "}
                 {mode === 0
                   ? "Daily Monitoring"
                   : mode === 1
                     ? "RainClock"
-                    : "Rainfall Response"}
+                    : "Rainfall Response"} <ArrowRight size={18} aria-hidden="true" />
               </Link>
             </div>
             <div className={`solution-preview mode-${mode}`}>
@@ -141,7 +148,7 @@ export function SolutionsShowcase() {
                 <>
                   <div className="preview-caption">
                     <Camera size={16} />
-                    <span>Evidence-capture interface preview</span>
+                    <span>Evidence-capture interface preview</span><small className="preview-mode-tag">Daily Monitoring</small>
                   </div>
                   <div className="evidence-demo-photo">
                     <Image
@@ -176,7 +183,7 @@ export function SolutionsShowcase() {
                       ),
                     )}
                   </div>
-                  <p className="text-sm text-muted-silver mb-4">
+                  <p className="text-sm text-ink-secondary mb-4">
                     Scenario risk ranking · existing weighted heuristic
                   </p>
                   {CATCHMENT_NODES.filter((n) => n.isMonitored)

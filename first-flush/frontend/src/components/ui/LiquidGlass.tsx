@@ -1,8 +1,8 @@
 "use client";
 
-import React, { useEffect, useId, useRef } from "react";
+import React, { useEffect, useId, useRef, useState } from "react";
 import { cn } from "@/lib/utils";
-import { X } from "lucide-react";
+import { Check, Loader2, X } from "lucide-react";
 
 interface GlassPanelProps extends React.HTMLAttributes<HTMLDivElement> {
   variant?: "default" | "elevated";
@@ -47,10 +47,10 @@ export function GlassMetricCard({
   className?: string;
 }) {
   const provenanceLabels: Record<string, { text: string; cls: string }> = {
-    persisted: { text: "Recorded", cls: "bg-emerald-aqua/10 text-emerald-aqua border-emerald-aqua/20" },
-    simulated: { text: "Simulated", cls: "bg-champagne/10 text-champagne border-champagne/20" },
-    forecast: { text: "Forecast", cls: "bg-sea-glass/10 text-sea-glass border-sea-glass/20" },
-    observed: { text: "Observed", cls: "bg-emerald-aqua/15 text-soft-ivory border-emerald-aqua/30" },
+    persisted: { text: "Recorded", cls: "bg-ocean-crystal/12 text-ocean-crystal border-ocean-crystal/25" },
+    simulated: { text: "Simulated", cls: "bg-risk-moderate/12 text-risk-moderate border-risk-moderate/28" },
+    forecast: { text: "Forecast", cls: "bg-glacier-blue/12 text-glacier-blue border-glacier-blue/25" },
+    observed: { text: "Observed", cls: "bg-ocean-crystal/16 text-ink-primary border-ocean-crystal/35" },
   };
   const badge = provenance ? provenanceLabels[provenance] : null;
 
@@ -59,7 +59,7 @@ export function GlassMetricCard({
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0 space-y-1.5">
           <div className="flex items-center gap-2 flex-wrap">
-            <p className="metric-label text-xs font-medium text-muted-silver">
+            <p className="metric-label text-xs font-medium text-ink-muted">
               {title}
             </p>
             {badge && (
@@ -73,15 +73,15 @@ export function GlassMetricCard({
               </span>
             )}
           </div>
-          <p className="metric-value text-2xl md:text-3xl font-semibold text-soft-ivory tracking-tight tabular-nums">
+          <p className="metric-value text-2xl md:text-3xl font-semibold text-ink-primary tracking-tight tabular-nums">
             {value}
           </p>
           {subtitle && (
-            <p className="text-xs text-muted-silver/85 leading-relaxed">{subtitle}</p>
+            <p className="text-xs text-ink-secondary leading-relaxed">{subtitle}</p>
           )}
         </div>
         {icon && (
-          <div className="metric-icon w-10 h-10 rounded-xl bg-emerald-aqua/10 border border-emerald-aqua/20 flex items-center justify-center text-emerald-aqua shrink-0 group-hover:bg-emerald-aqua/15 transition-colors">
+          <div className="metric-icon w-10 h-10 rounded-xl bg-ocean-crystal/10 border border-ocean-crystal/22 flex items-center justify-center text-ocean-crystal shrink-0 group-hover:bg-ocean-crystal/16 transition-colors">
             {icon}
           </div>
         )}
@@ -127,23 +127,158 @@ export function RiskStatusBadge({
 
 export function PremiumButton({
   variant = "primary",
+  loading = false,
+  confirmed = false,
+  magnetic = false,
   className,
   children,
+  onPointerMove,
+  onPointerLeave,
   ...props
 }: React.ButtonHTMLAttributes<HTMLButtonElement> & {
-  variant?: "primary" | "secondary" | "ghost";
+  variant?: "primary" | "secondary" | "ghost" | "destructive";
+  loading?: boolean;
+  confirmed?: boolean;
+  magnetic?: boolean;
 }) {
+  const [offset, setOffset] = useState({ x: 0, y: 0 });
   const variantCls =
     variant === "primary"
       ? "btn-primary"
       : variant === "secondary"
       ? "btn-secondary"
-      : "inline-flex items-center justify-center gap-2 min-h-[40px] px-3 py-2 rounded-xl text-sm text-muted-silver hover:text-soft-ivory hover:bg-white/5 transition-colors cursor-pointer";
+      : variant === "destructive"
+      ? "btn-destructive"
+      : "inline-flex items-center justify-center gap-2 min-h-[44px] px-3.5 py-2 rounded-xl text-sm text-ink-secondary hover:text-ink-primary hover:bg-white/5 transition-colors cursor-pointer";
+
+  const handleMove = (e: React.PointerEvent<HTMLButtonElement>) => {
+    onPointerMove?.(e);
+    if (
+      !magnetic ||
+      props.disabled ||
+      loading ||
+      e.pointerType === "touch" ||
+      (typeof window !== "undefined" &&
+        window.matchMedia("(prefers-reduced-motion: reduce)").matches)
+    ) {
+      return;
+    }
+    const rect = e.currentTarget.getBoundingClientRect();
+    const relX = (e.clientX - rect.left) / rect.width - 0.5;
+    const relY = (e.clientY - rect.top) / rect.height - 0.5;
+    setOffset({
+      x: Math.max(-4, Math.min(4, relX * 8)),
+      y: Math.max(-4, Math.min(4, relY * 6)),
+    });
+  };
+
+  const handleLeave = (e: React.PointerEvent<HTMLButtonElement>) => {
+    onPointerLeave?.(e);
+    if (offset.x !== 0 || offset.y !== 0) setOffset({ x: 0, y: 0 });
+  };
 
   return (
-    <button type={props.type || "button"} className={cn(variantCls, className)} {...props}>
+    <button
+      type={props.type || "button"}
+      className={cn(variantCls, className)}
+      onPointerMove={handleMove}
+      onPointerLeave={handleLeave}
+      style={
+        magnetic
+          ? {
+              transform: `translate3d(${offset.x}px, ${offset.y}px, 0)`,
+              ...props.style,
+            }
+          : props.style
+      }
+      {...props}
+    >
+      {confirmed ? (
+        <Check className="w-4 h-4 shrink-0" aria-hidden="true" />
+      ) : loading ? (
+        <Loader2 className="w-4 h-4 shrink-0 animate-spin" aria-hidden="true" />
+      ) : null}
       {children}
     </button>
+  );
+}
+
+/**
+ * Interactive marketing & architectural card with gentle 2–3° pointer perspective tilt
+ * and dynamic Ocean Crystal specular highlight (--pointer-x / --pointer-y).
+ * Automatically disables 3D tilt on touch pointers or prefers-reduced-motion.
+ */
+export function PlatinumTiltCard({
+  surface = "dark",
+  maxTilt = 3,
+  className,
+  children,
+  onPointerMove,
+  onPointerLeave,
+  ...props
+}: React.HTMLAttributes<HTMLDivElement> & {
+  surface?: "dark" | "porcelain";
+  maxTilt?: number;
+}) {
+  const [tilt, setTilt] = useState<{ rx: number; ry: number; px: string; py: string; active: boolean }>({
+    rx: 0,
+    ry: 0,
+    px: "50%",
+    py: "25%",
+    active: false,
+  });
+
+  const handleMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    onPointerMove?.(e);
+    if (
+      e.pointerType === "touch" ||
+      (typeof window !== "undefined" &&
+        window.matchMedia("(prefers-reduced-motion: reduce)").matches)
+    ) {
+      return;
+    }
+    const rect = e.currentTarget.getBoundingClientRect();
+    const xPct = ((e.clientX - rect.left) / rect.width) * 100;
+    const yPct = ((e.clientY - rect.top) / rect.height) * 100;
+    const rx = ((50 - yPct) / 50) * maxTilt;
+    const ry = ((xPct - 50) / 50) * maxTilt;
+    setTilt({
+      rx: Math.max(-maxTilt, Math.min(maxTilt, rx)),
+      ry: Math.max(-maxTilt, Math.min(maxTilt, ry)),
+      px: `${xPct.toFixed(1)}%`,
+      py: `${yPct.toFixed(1)}%`,
+      active: true,
+    });
+  };
+
+  const handleLeave = (e: React.PointerEvent<HTMLDivElement>) => {
+    onPointerLeave?.(e);
+    setTilt((prev) => ({ ...prev, rx: 0, ry: 0, active: false }));
+  };
+
+  return (
+    <div
+      onPointerMove={handleMove}
+      onPointerLeave={handleLeave}
+      className={cn(
+        surface === "porcelain" ? "editorial-porcelain-card" : "platinum-card",
+        "min-w-0 max-w-full",
+        className
+      )}
+      style={
+        {
+          "--pointer-x": tilt.px,
+          "--pointer-y": tilt.py,
+          transform: tilt.active
+            ? `perspective(1100px) rotateX(${tilt.rx.toFixed(2)}deg) rotateY(${tilt.ry.toFixed(2)}deg) translateY(-2px)`
+            : "perspective(1100px) rotateX(0deg) rotateY(0deg) translateY(0px)",
+          ...props.style,
+        } as React.CSSProperties
+      }
+      {...props}
+    >
+      {children}
+    </div>
   );
 }
 

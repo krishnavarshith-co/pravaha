@@ -13,6 +13,9 @@
 **/.pytest_cache/
 *.py[cod]
 first-flush/backend/firstflush.db
+first-flush/backend/demo_sessions/
+*.db-wal
+*.db-shm
 first-flush/backend/uploads/*
 !first-flush/backend/uploads/.gitkeep
 
@@ -29,3 +32,4 @@ first-flush/frontend/playwright-report/
 # Large local QA screenshots & scratch checkpoints
 first-flush/checkpoints/
 first-flush/frontend/visual-qa/
+first-flush/frontend/qa/

@@ -1,5 +1,8 @@
 import type {
   AnalyticsSummary,
+  DemoRole,
+  DemoScenarioKey,
+  DemoSessionState,
   ForecastPoint,
   HealthStatus,
   MonitoringLocation,
@@ -64,7 +67,9 @@ export const api = {
       body: JSON.stringify({ email, password, full_name, role }),
     }),
   logout: () => apiFetch<{ message: string }>("/api/auth/logout", { method: "POST" }),
-  getMe: () => apiFetch<{ authenticated: boolean; user: User | null }>("/api/auth/me"),
+  // Let this small, read-only probe finish during fast full-document navigation.
+  // WebKit otherwise reports its canceled request as an access-control console error.
+  getMe: () => apiFetch<{ authenticated: boolean; user: User | null }>("/api/auth/me", { keepalive: true }),
   forgotPassword: (email: string) =>
     apiFetch<{ configured: boolean; message: string }>("/api/auth/forgot-password", {
       method: "POST",
@@ -196,4 +201,36 @@ export const api = {
 
   getAnalytics: () => apiFetch<AnalyticsSummary>("/api/backend/analytics/summary"),
   health: () => apiFetch<HealthStatus>("/api/backend/health"),
+
+  startDemoSession: (role: DemoRole, presentationMode = false) =>
+    apiFetch<{ user: User }>("/api/auth/demo", {
+      method: "POST",
+      body: JSON.stringify({ role, presentation_mode: presentationMode }),
+    }),
+  switchDemoRole: (role: DemoRole) =>
+    apiFetch<{ user: User }>("/api/auth/demo/role", {
+      method: "POST",
+      body: JSON.stringify({ role }),
+    }),
+  getDemoState: () => apiFetch<DemoSessionState>("/api/backend/demo/state"),
+  switchDemoScenario: (scenario: DemoScenarioKey) =>
+    apiFetch<DemoSessionState>("/api/backend/demo/scenario", {
+      method: "POST",
+      body: JSON.stringify({ scenario }),
+    }),
+  triggerDemoUnexpectedRainfall: () =>
+    apiFetch<UnexpectedRainfallResult & { state: DemoSessionState }>(
+      "/api/backend/demo/unexpected-rainfall/trigger",
+      { method: "POST" }
+    ),
+  clearDemoUnexpectedRainfall: (clearanceNote: string, verifiedRunoffSubsided = true) =>
+    apiFetch<DemoSessionState>("/api/backend/demo/unexpected-rainfall/clear", {
+      method: "POST",
+      body: JSON.stringify({
+        clearance_note: clearanceNote,
+        verified_runoff_subsided: verifiedRunoffSubsided,
+      }),
+    }),
+  resetDemoSession: () =>
+    apiFetch<DemoSessionState>("/api/backend/demo/reset", { method: "POST" }),
 };

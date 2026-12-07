@@ -6,7 +6,7 @@ import {
   CATCHMENT_EDGES,
   calculateCatchmentRisk,
 } from "@/lib/catchment-twin-data";
-import { Clock, ShieldCheck } from "lucide-react";
+import { Clock, ShieldCheck, Droplet, CalendarDays, ArrowRight } from "lucide-react";
 
 export function RainClockPreview() {
   const [minutes, setMinutes] = useState(210),
@@ -26,13 +26,16 @@ export function RainClockPreview() {
     focus = ranked.find((n) => n.node.id === selected),
     rank = ranked.findIndex((n) => n.node.id === selected);
   const position = (id: string) => {
-    const n = CATCHMENT_NODES.find((n) => n.id === id)!;
-    return { x: 200 + n.position3d[0] * 49, y: 139 + n.position3d[2] * 33 };
+    const points: Record<string, {x:number;y:number}> = {
+      "loc-001":{x:155,y:85}, "loc-002":{x:260,y:35}, "loc-003":{x:420,y:55},
+      "junc-001":{x:300,y:105}, "loc-004":{x:200,y:170}, "loc-005":{x:368,y:140}, "outfall-001":{x:480,y:178},
+    };
+    return points[id];
   };
   return (
     <div className="rainclock-preview">
       <header>
-        <p className="eyebrow">RainClock / Scenario lab</p>
+        <p className="eyebrow"><Droplet size={35} aria-hidden="true"/>RainClock / Scenario Lab</p>
         <span className="scenario-tag">ILLUSTRATIVE CAPACITY MODEL</span>
       </header>
       <div className="preview-planning-grid">
@@ -80,19 +83,20 @@ export function RainClockPreview() {
         <div className="planning-network">
           <p className="eyebrow">Select a location</p>
           <svg
-            viewBox="0 0 400 265"
+            viewBox="0 0 600 265"
             aria-label="Conceptual catchment planning schematic"
           >
             <defs>
-              <linearGradient id={`${id}-sea`} x2="1" y2="1">
-                <stop stopColor="#173a40" />
-                <stop offset="1" stopColor="#0d151c" />
+              <linearGradient id={`${id}-sea`} x1="0" y1="0" x2="0" y2="1">
+                <stop stopColor="#f2e8c9"/><stop offset=".16" stopColor="#87b9a6"/><stop offset=".40" stopColor="#205e53"/><stop offset=".68" stopColor="#91b9a8"/><stop offset="1" stopColor="#f7f3ed"/>
               </linearGradient>
+              <radialGradient id={`${id}-node`} cx=".3" cy=".2" r=".8"><stop stopColor="#719e90"/><stop offset=".4" stopColor="#2b5850"/><stop offset="1" stopColor="#102e2a"/></radialGradient>
             </defs>
             <path
-              d="M0 205Q100 170 200 218T400 200V265H0Z"
+              d="M0 219C75 125 125 153 218 202S345 251 436 220S540 193 600 229V265H0Z"
               fill={`url(#${id}-sea)`}
             />
+            <path d="M0 245C110 151 151 223 272 231S432 182 600 248" fill="none" stroke="#f9fff4" strokeWidth="2" opacity=".65"/>
             {CATCHMENT_EDGES.map((e) => {
               const a = position(e.fromId),
                 b = position(e.toId);
@@ -133,7 +137,7 @@ export function RainClockPreview() {
                     cx={p.x}
                     cy={p.y}
                     r={selected === n.id ? 11 : 7}
-                    fill={feasible ? "#83c8b8" : "#334653"}
+                    fill={feasible ? "#8bd1bc" : `url(#${id}-node)`}
                     stroke={selected === n.id ? "#f5f3ed" : "#b1bdc4"}
                   />
                   <text x={p.x} y={p.y - 18} textAnchor="middle">
@@ -143,7 +147,7 @@ export function RainClockPreview() {
               );
             })}
           </svg>
-          <p className="text-xs text-muted-silver">
+          <p className="text-xs text-ink-secondary">
             Conceptual network · not surveyed geography
           </p>
           <div className="planning-selection" aria-live="polite">
@@ -160,6 +164,8 @@ export function RainClockPreview() {
           </div>
         </div>
       </div>
+      <div className="preview-schedule-title"><CalendarDays size={20}/><em>Intervention Schedule</em></div>
+      <div className="preview-timeline-ticks"><span>Now</span><span>+30m</span><span>+1h</span><span>+1h 30m</span><span>+2h</span><span>+2h 30m</span><span>+3h</span><span>+3h 30m</span></div>
       <div className="preview-team-lanes">
         {[0, 1].map((team) => (
           <div key={team}>
@@ -191,8 +197,8 @@ export function RainClockPreview() {
           <Clock size={14} />
           Planning preview · no live weather or recovery claims
         </span>
-        <Link href="/rainclock" prefetch={false} className="btn-secondary">
-          Open the operational planner
+        <Link href="/rainclock" prefetch={false} className="btn-primary">
+          Open the operational planner <ArrowRight size={17}/>
         </Link>
       </footer>
     </div>

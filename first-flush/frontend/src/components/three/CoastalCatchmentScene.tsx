@@ -1,10 +1,25 @@
 "use client";
+import Image from "next/image";
 import React, { Component, useEffect, useRef, useState } from "react";
 import { Canvas } from "@react-three/fiber";
 import * as THREE from "three";
-import { Pause, Play, RotateCcw, Waves, Building2 } from "lucide-react";
-import { useUIPreferences } from "@/lib/ui-preferences";
+import {
+  Building2,
+  Expand,
+  Minimize2,
+  Droplets,
+  Pause,
+  Play,
+  RotateCcw,
+  Waves,
+} from "lucide-react";
+import { useUIPreferences, useRenderingProfile } from "@/lib/ui-preferences";
 import { CoastalDistrict, DistrictCamera } from "./flagship/CoastalDistrict";
+import { LowPowerFrameDriver } from "./CatchmentSceneObjects";
+import {
+  PravahaFlowSculpture,
+  SculptureCamera,
+} from "./flagship/PravahaFlowSculpture";
 
 class SceneBoundary extends Component<
   { children: React.ReactNode },
@@ -25,20 +40,32 @@ class SceneBoundary extends Component<
     );
   }
 }
-export default function CoastalCatchmentScene() {
+
+export type HeroViewpoint = "sculpture" | "district" | "outfall";
+
+export default function CoastalCatchmentScene({
+  onViewChange,
+}: {
+  onViewChange?: (view: HeroViewpoint) => void;
+}) {
   const { preferences, systemReduced } = useUIPreferences();
+  const rendering = useRenderingProfile();
   const ref = useRef<HTMLDivElement>(null);
-  const [active, setActive] = useState(true),
-    [paused, setPaused] = useState(false),
-    [reset, setReset] = useState(0),
-    [view, setView] = useState<"overview" | "outfall">("overview");
+  const [live, setLive] = useState(false);
+  const [fullscreen, setFullscreen] = useState(false);
+  const [active, setActive] = useState(true);
+  const [paused, setPaused] = useState(false);
+  const [reset, setReset] = useState(0);
+  const [view, setView] = useState<HeroViewpoint>("sculpture");
   const [supported] = useState(() => {
+    if (typeof document === "undefined") return true;
     try {
       return !!document.createElement("canvas").getContext("webgl2");
     } catch {
       return false;
     }
   });
+
   useEffect(() => {
     let visible = true;
     const sync = () => setActive(visible && !document.hidden);
@@ -53,72 +80,122 @@ export default function CoastalCatchmentScene() {
       document.removeEventListener("visibilitychange", sync);
     };
   }, []);
-  const reduced = preferences.reduceMotion || systemReduced,
-    stopped = paused || reduced || !active;
+
+  useEffect(() => {
+    const sync = () => setFullscreen(document.fullscreenElement === ref.current);
+    document.addEventListener("fullscreenchange", sync);
+    return () => document.removeEventListener("fullscreenchange", sync);
+  }, []);
+  const toggleFullscreen = async () => {
+    if (document.fullscreenElement) await document.exitFullscreen();
+    else if (ref.current?.requestFullscreen) await ref.current.requestFullscreen();
+  };
+
+  const selectView = (next: HeroViewpoint) => {
+    setView(next);
+    setLive(next !== "sculpture");
+    onViewChange?.(next);
+  };
+
+  const reduced = preferences.reduceMotion || systemReduced;
+  const stopped = paused || reduced || !active;
+
   return (
     <div
       className="hero-scene flagship-hero-scene"
       ref={ref}
-      aria-label="Interactive conceptual coastal district. Drag to orbit; scroll to zoom. Not surveyed infrastructure."
+      aria-label="Interactive 3D PRAVAHA water-flow sculpture and conceptual coastal environment. Drag to orbit; scroll to zoom."
     >
+      {!live && <div className={`sculpture-artwork ${stopped ? "is-paused" : ""}`}><Image src="/assets/reference/flow-sculpture.webp" alt="Optical glass water sculpture with suspended droplets" fill sizes="(max-width: 767px) 100vw, 58vw" priority draggable={false} /><button type="button" className="artwork-live-button" onClick={() => setLive(true)}>Explore in live 3D</button></div>}
       <SceneBoundary>
-        {supported ? (
+        {supported && live ? (
           <Canvas
-            shadows="soft"
-            dpr={[1, 1.5]}
-            frameloop={stopped ? "demand" : "always"}
-            camera={{ position: [80, 49, 110], fov: 43, near: 0.25, far: 700 }}
+            shadows={rendering.shadows}
+            dpr={rendering.dpr}
+            frameloop={stopped || rendering.lowPower ? "demand" : "always"}
+            camera={{ position: [12.4, 6.2, 15.8], fov: 42, near: 0.25, far: 700 }}
             gl={{
               antialias: true,
-              alpha: false,
+              alpha: true,
               powerPreference: "high-performance",
               toneMapping: THREE.ACESFilmicToneMapping,
-              toneMappingExposure: 1.05,
+              toneMappingExposure: 1.08,
             }}
           >
-            <CoastalDistrict paused={stopped} rainfall={20} />
-            <DistrictCamera hero paused={stopped} preset={view} reset={reset} />
+            {view === "sculpture" ? (
+              <>
+                <LowPowerFrameDriver active={Boolean(rendering.lowPower && !stopped)} />
+                <PravahaFlowSculpture paused={stopped} rainfall={20} />
+                <SculptureCamera paused={stopped} reset={reset} />
+              </>
+            ) : (
+              <>
+                <LowPowerFrameDriver active={Boolean(rendering.lowPower && !stopped)} />
+                <CoastalDistrict paused={stopped} rainfall={20} lowPower={rendering.lowPower} />
+                <DistrictCamera
+                  hero
+                  paused={stopped}
+                  preset={view === "outfall" ? "outfall" : "overview"}
+                  reset={reset}
+                />
+              </>
+            )}
           </Canvas>
         ) : (
-          <div className="scene-fallback">
-            Interactive 3D is unavailable in this browser. Platform features
-            remain accessible.
-          </div>
+          live ? <div className="scene-fallback">Interactive 3D is unavailable in this browser. <button onClick={() => setLive(false)}>Return to sculpture artwork</button></div> : null
         )}
       </SceneBoundary>
+
       {supported && (
-        <div className="scene-toolbar flagship-scene-toolbar">
+        <div
+          className="scene-toolbar flagship-scene-toolbar"
+          role="group"
+          aria-label="Hero 3D scene viewpoints and controls"
+        >
           <button
-            aria-label="View coastal district"
-            aria-pressed={view === "overview"}
-            onClick={() => setView("overview")}
+            type="button"
+            aria-label="View flow sculpture"
+            aria-pressed={view === "sculpture"}
+            onClick={() => selectView("sculpture")}
           >
-            <Building2 size={16} />
+            <Droplets size={15} aria-hidden="true" />
+            <span>Sculpture</span>
+          </button>
+          <button
+            type="button"
+            aria-label="View coastal district"
+            aria-pressed={view === "district"}
+            onClick={() => selectView("district")}
+          >
+            <Building2 size={15} aria-hidden="true" />
             <span>District</span>
           </button>
           <button
+            type="button"
             aria-label="View coastal outfall"
             aria-pressed={view === "outfall"}
-            onClick={() => setView("outfall")}
+            onClick={() => selectView("outfall")}
           >
-            <Waves size={16} />
+            <Waves size={15} aria-hidden="true" />
             <span>Outfall</span>
           </button>
           <button
+            type="button"
             disabled={reduced}
             aria-label={paused ? "Play coastal scene" : "Pause coastal scene"}
             onClick={() => setPaused((p) => !p)}
           >
-            {paused ? <Play size={16} /> : <Pause size={16} />}
+            {paused ? <Play size={15} /> : <Pause size={15} />}
           </button>
+          <button type="button" aria-label={fullscreen ? "Exit sculpture fullscreen" : "Fullscreen sculpture"} onClick={() => void toggleFullscreen()}>{fullscreen ? <Minimize2 size={15}/> : <Expand size={15}/>}</button>
           <button
+            type="button"
             aria-label="Reset coastal camera"
             onClick={() => {
-              setView("overview");
               setReset((n) => n + 1);
             }}
           >
-            <RotateCcw size={16} />
+            <RotateCcw size={15} />
           </button>
         </div>
       )}

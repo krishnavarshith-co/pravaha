@@ -232,3 +232,21 @@ class AuditLog(Base):
     timestamp = Column(DateTime, default=datetime.utcnow)
 
     user = relationship("User")
+
+
+class DemoSessionState(Base):
+    __tablename__ = "demo_session_state"
+    id = Column(String, primary_key=True, default="active")
+    scenario_key = Column(String, nullable=False, default="forecast")
+    scenario_name = Column(String, nullable=False, default="Mumbai Coastal Intelligence — First Flush Scenario")
+    safety_lockout_active = Column(Boolean, default=False)
+    supervisor_cleared = Column(Boolean, default=True)
+    cleared_by = Column(String, nullable=True)
+    cleared_at = Column(DateTime, nullable=True)
+    clearance_note = Column(Text, nullable=True)
+    active_rainfall_mm_hr = Column(Float, default=0.8)
+    forecast_peak_mm_hr = Column(Float, default=26.0)
+    dry_days = Column(Float, default=12.0)
+    forecast_lead_hours = Column(Float, default=3.5)
+    active_role = Column(String, default="admin")
+    updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)

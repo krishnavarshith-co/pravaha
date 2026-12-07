@@ -6,6 +6,7 @@ import { ClipboardList, Plus, Search, UserCheck } from "lucide-react";
 import toast from "react-hot-toast";
 import { api } from "@/lib/api";
 import { useAuth } from "@/lib/auth-context";
+import { useDemo } from "@/components/demo/DemoContext";
 import type { MonitoringLocation, RequestItem, UserSummary } from "@/lib/types";
 import { formatDateTime, getErrorMessage } from "@/lib/utils";
 import {
@@ -31,6 +32,7 @@ const ALLOWED_NEXT: Record<string, string[]> = {
 
 export default function RequestsPage() {
   const { user } = useAuth();
+  const { scenarioVersion } = useDemo();
   const [requests, setRequests] = useState<RequestItem[]>([]);
   const [locations, setLocations] = useState<MonitoringLocation[]>([]);
   const [users, setUsers] = useState<UserSummary[]>([]);
@@ -91,7 +93,7 @@ export default function RequestsPage() {
     return () => {
       active = false;
     };
-  }, []);
+  }, [scenarioVersion]);
 
   const handleCreate = async (e: React.FormEvent) => {
     e.preventDefault();

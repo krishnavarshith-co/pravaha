@@ -16,11 +16,13 @@ import {
   YAxis,
 } from "recharts";
 import { api } from "@/lib/api";
+import { useDemo } from "@/components/demo/DemoContext";
 import type { ForecastPoint, MonitoringLocation, RiskAssessment } from "@/lib/types";
 import { formatDateTime, formatTime, getErrorMessage } from "@/lib/utils";
 import { GlassPanel, PageSkeleton, RiskStatusBadge } from "@/components/ui/LiquidGlass";
 
 export default function ForecastIntelligencePage() {
+  const { demoState, scenarioVersion } = useDemo();
   const reducedMotion = useReducedMotion();
   const [forecast, setForecast] = useState<ForecastPoint[]>([]);
   const [locations, setLocations] = useState<MonitoringLocation[]>([]);
@@ -58,7 +60,7 @@ export default function ForecastIntelligencePage() {
     return () => {
       active = false;
     };
-  }, []);
+  }, [scenarioVersion]);
 
   const handleSyncOpenMeteo = async () => {
     setSyncing(true);
@@ -117,23 +119,65 @@ export default function ForecastIntelligencePage() {
         </button>
       </div>
 
-      {/* Provenance Banner */}
-      <GlassPanel variant="elevated" className="flex flex-wrap items-center justify-between gap-4 text-xs">
-        <div className="flex items-center gap-3">
-          <CloudRain className="w-5 h-5 text-emerald-aqua shrink-0" />
-          <div>
-            <span className="font-semibold text-soft-ivory block">
-              Active Feed Source: {first?.source || "Unavailable"}{" "}
-              {first ? first.is_demo_data ? "(Demo Scenario)" : "(Retrieved forecast)" : "(No data loaded)"}
-            </span>
-            <span className="text-muted-silver">
-              Retrieved: {formatDateTime(first?.retrieval_timestamp)}
-            </span>
+      {/* Provenance Banner & Key Forecast Conditions */}
+      <GlassPanel variant="elevated" className="space-y-4 text-xs">
+        <div className="flex flex-wrap items-center justify-between gap-4">
+          <div className="flex items-center gap-3">
+            <CloudRain className="w-5 h-5 text-emerald-aqua shrink-0" />
+            <div>
+              <span className="font-semibold text-soft-ivory block">
+                Active Feed Source: {first?.source || "Unavailable"}{" "}
+                {first ? (first.is_demo_data ? "(Simulated Demo Scenario · Offline Ready)" : "(Retrieved forecast)") : "(No data loaded)"}
+              </span>
+              <span className="text-muted-silver">
+                Data freshness: {formatDateTime(first?.retrieval_timestamp)}
+              </span>
+            </div>
           </div>
+          <span className="px-3 py-1 rounded-full bg-white/5 border border-white/10 text-muted-silver">
+            Observed Past Hours vs. Forecast Hours Separated
+          </span>
         </div>
-        <span className="px-3 py-1 rounded-full bg-white/5 border border-white/10 text-muted-silver">
-          Observed Past Hours vs. Forecast Hours Separated
-        </span>
+
+        <div className="grid grid-cols-2 md:grid-cols-4 gap-3 pt-3 border-t border-white/10">
+          {(() => {
+            const observedPts = forecast.filter((f) => f.data_kind === "observed");
+            const futurePts = forecast.filter((f) => f.data_kind !== "observed");
+            const latestObs = observedPts[observedPts.length - 1];
+            const peakFuture = futurePts.reduce<ForecastPoint | null>(
+              (best, cur) => ((cur.precipitation_mm ?? 0) > (best?.precipitation_mm ?? -1) ? cur : best),
+              null
+            );
+            return (
+              <>
+                <div className="p-3 rounded-xl bg-obsidian/55 border border-white/10">
+                  <span className="text-[10px] uppercase tracking-wider text-muted-silver block">Observed Rainfall</span>
+                  <strong className="text-lg font-mono text-soft-ivory tabular-nums">
+                    {(demoState?.active_rainfall_mm_hr ?? latestObs?.precipitation_mm ?? 0)} mm/hr
+                  </strong>
+                </div>
+                <div className="p-3 rounded-xl bg-obsidian/55 border border-white/10">
+                  <span className="text-[10px] uppercase tracking-wider text-muted-silver block">Forecast Peak</span>
+                  <strong className="text-lg font-mono text-champagne tabular-nums">
+                    {(demoState?.forecast_peak_mm_hr ?? peakFuture?.precipitation_mm ?? 0)} mm/hr
+                  </strong>
+                </div>
+                <div className="p-3 rounded-xl bg-obsidian/55 border border-white/10">
+                  <span className="text-[10px] uppercase tracking-wider text-muted-silver block">Expected Arrival</span>
+                  <strong className="text-lg font-mono text-emerald-aqua tabular-nums">
+                    {demoState ? `${demoState.forecast_lead_hours} hrs` : peakFuture ? formatDateTime(peakFuture.forecast_time) : "—"}
+                  </strong>
+                </div>
+                <div className="p-3 rounded-xl bg-obsidian/55 border border-white/10">
+                  <span className="text-[10px] uppercase tracking-wider text-muted-silver block">Antecedent Dry Period</span>
+                  <strong className="text-lg font-mono text-soft-ivory tabular-nums">
+                    {demoState?.dry_days ?? 12} days
+                  </strong>
+                </div>
+              </>
+            );
+          })()}
+        </div>
       </GlassPanel>
 
       {/* Hourly Rainfall Chart */}

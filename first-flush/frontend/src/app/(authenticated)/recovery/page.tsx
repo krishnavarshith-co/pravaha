@@ -16,12 +16,14 @@ import {
 import toast from "react-hot-toast";
 import { api, resolveUploadUrl } from "@/lib/api";
 import { useAuth } from "@/lib/auth-context";
+import { useDemo } from "@/components/demo/DemoContext";
 import type { MonitoringLocation, RecoveryRecord } from "@/lib/types";
 import { formatDateTime, formatWeight, getErrorMessage } from "@/lib/utils";
-import { GlassModal, GlassPanel, PageSkeleton } from "@/components/ui/LiquidGlass";
+import { GlassMetricCard, GlassModal, GlassPanel, PageSkeleton } from "@/components/ui/LiquidGlass";
 
 export default function RecoveryPage() {
   const { user } = useAuth();
+  const { isDemoSession, demoState, scenarioVersion } = useDemo();
   const [records, setRecords] = useState<RecoveryRecord[]>([]);
   const [locations, setLocations] = useState<MonitoringLocation[]>([]);
   const [loading, setLoading] = useState(true);
@@ -73,7 +75,7 @@ export default function RecoveryPage() {
     return () => {
       active = false;
     };
-  }, []);
+  }, [scenarioVersion]);
 
   useEffect(() => {
     if (!selectedRec) return;
@@ -84,7 +86,7 @@ export default function RecoveryPage() {
     QRCode.toDataURL(payload, {
       width: 160,
       margin: 1,
-      color: { dark: "#21C9A2", light: "#070B10" },
+      color: { dark: "#304C49", light: "#FDFCF9" },
     })
       .then((url) => {
         if (active) setQrDataUrl(url);
@@ -198,6 +200,41 @@ export default function RecoveryPage() {
           <Plus className="w-4 h-4" /> Log Recovery Batch
         </button>
       </div>
+
+      {/* Recovery Summary Metrics */}
+      {(() => {
+        const totalCollectedKg = records.reduce((sum, r) => sum + (r.measured_weight_kg || 0), 0);
+        const verifiedKg = records
+          .filter((r) => r.verification_status === "verified" && r.weight_is_verified)
+          .reduce((sum, r) => sum + (r.measured_weight_kg || 0), 0);
+        const partnerCount = records.filter((r) => r.partner_accepted).length;
+        return (
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+            <GlassMetricCard
+              title={isDemoSession ? "Sample Collected Weight" : "Measured Collected Weight"}
+              value={formatWeight(totalCollectedKg)}
+              subtitle={`${records.length} logged batch(es) · Pending proof stays unverified`}
+              provenance={isDemoSession ? "simulated" : "observed"}
+            />
+            <GlassMetricCard
+              title={isDemoSession ? "Sample Verified Recovery" : "Verified Recovery"}
+              value={formatWeight(verifiedKg)}
+              subtitle={
+                isDemoSession
+                  ? "Simulated recovery — not counted as real environmental impact"
+                  : "Requires photo proof + positive weight + Analyst approval"
+              }
+              provenance={isDemoSession ? "simulated" : "persisted"}
+            />
+            <GlassMetricCard
+              title="Partner Handoff Accepted"
+              value={`${partnerCount} / ${records.length}`}
+              subtitle="Requires verified batch + partner receipt reference"
+              provenance={isDemoSession ? "simulated" : "persisted"}
+            />
+          </div>
+        );
+      })()}
 
       {/* Records List */}
       <GlassPanel>
@@ -416,7 +453,42 @@ export default function RecoveryPage() {
                 >
                   Upload Photo
                 </button>
+                {isDemoSession && (
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={async () => {
+                      if (actionLock.current) return;
+                      actionLock.current = true;
+                      setBusy(true);
+                      try {
+                        const res = await fetch("/assets/demo/scale-ticket-sample.png");
+                        const blob = await res.blob();
+                        const sampleFile = new File([blob], "demo-scale-ticket.png", { type: "image/png" });
+                        await api.uploadRecoveryEvidence(selectedRec.id, sampleFile);
+                        toast.success("Sample demonstration scale ticket attached");
+                        const recs = await api.getRecoveryRecords();
+                        setRecords(recs);
+                        setSelectedRec(recs.find((r) => r.id === selectedRec.id) || null);
+                      } catch (err: unknown) {
+                        toast.error(getErrorMessage(err, "Unable to attach sample scale ticket"));
+                      } finally {
+                        actionLock.current = false;
+                        setBusy(false);
+                      }
+                    }}
+                    className="btn-secondary text-xs py-2 px-3 min-h-[38px]"
+                    data-testid="attach-demo-scale-photo-btn"
+                  >
+                    Attach Sample Scale Photo
+                  </button>
+                )}
               </div>
+              {isDemoSession && selectedRec.photo_evidence_urls?.length > 0 && (
+                <p className="text-[11px] font-mono text-champagne">
+                  Demonstration evidence — not actual project field evidence
+                </p>
+              )}
             </div>
 
             {/* Step 2: Verify */}
@@ -471,6 +543,34 @@ export default function RecoveryPage() {
                 >
                   Confirm Partner Acceptance
                 </button>
+              </div>
+            )}
+
+            {/* Audit History */}
+            {isDemoSession && demoState?.audit_logs && (
+              <div className="pt-3 border-t border-white/10 space-y-2">
+                <span className="text-xs font-semibold uppercase tracking-wider text-muted-silver block">
+                  Batch & Session Audit Trail
+                </span>
+                <div className="space-y-1.5 max-h-36 overflow-y-auto text-[11px]">
+                  {demoState.audit_logs
+                    .filter(
+                      (a) =>
+                        a.entity_id === selectedRec.id ||
+                        a.action.includes("recovery") ||
+                        a.entity_type === "recovery"
+                    )
+                    .slice(0, 6)
+                    .map((a) => (
+                      <div
+                        key={a.id}
+                        className="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg bg-obsidian/45 border border-white/5"
+                      >
+                        <span className="font-mono text-soft-ivory">{a.action.replace(/_/g, " ")}</span>
+                        <span className="font-mono text-muted-silver">{formatDateTime(a.timestamp)}</span>
+                      </div>
+                    ))}
+                </div>
               </div>
             )}
           </div>

@@ -20,6 +20,7 @@ import {
 import toast from "react-hot-toast";
 import { api } from "@/lib/api";
 import { useAuth } from "@/lib/auth-context";
+import { useDemo } from "@/components/demo/DemoContext";
 import type {
   AnalyticsSummary,
   ForecastPoint,
@@ -37,10 +38,11 @@ import {
   RiskStatusBadge,
 } from "@/components/ui/LiquidGlass";
 
-const DashboardMap = dynamic(() => import("@/components/maps/DigitalTwinMap"), { ssr: false, loading: () => <div className="skeleton h-full w-full"/> });
+const CoastalOperations = dynamic(() => import("@/components/dashboard/CoastalOperations"), { ssr: false, loading: () => <div className="skeleton h-[480px] w-full"/> });
 
 export default function DashboardPage() {
   const { user } = useAuth();
+  const { isDemoSession, demoState, scenarioVersion, setPresentationOpen, setPresentationHidden } = useDemo();
   const [analytics, setAnalytics] = useState<AnalyticsSummary | null>(null);
   const [locations, setLocations] = useState<MonitoringLocation[]>([]);
   const [risks, setRisks] = useState<RiskAssessment[]>([]);
@@ -107,7 +109,7 @@ export default function DashboardPage() {
     return () => {
       active = false;
     };
-  }, []);
+  }, [scenarioVersion]);
 
   const riskByLoc = useMemo(() => {
     const map = new Map<string, RiskAssessment>();
@@ -164,13 +166,14 @@ export default function DashboardPage() {
   const selectedRisk = selectedLoc ? riskByLoc.get(selectedLoc.id) : undefined;
 
   return (
-    <div className="p-4 md:p-6 lg:p-8 max-w-7xl mx-auto space-y-6">
+    <div className="command-center p-4 md:p-6 lg:p-8 mx-auto space-y-6">
+      <div className="command-masthead">
       {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+      <div className="command-title flex flex-col justify-between gap-4">
         <div>
-          <p className="eyebrow mb-3">MUMBAI / OPERATIONS COMMAND</p>
-          <h1 className="text-2xl md:text-3xl font-semibold tracking-tight text-soft-ivory">
-            Command Center
+          <p className="eyebrow mb-3">COMMAND CENTER</p>
+          <h1 aria-label="Command Center — Coastal Operations" className="text-2xl md:text-3xl font-semibold tracking-tight text-soft-ivory">
+            Coastal Operations.
           </h1>
           <p className="text-sm text-muted-silver mt-1">
             Signed in as <span className="text-soft-ivory font-medium">{user?.full_name}</span> ·{" "}
@@ -179,6 +182,19 @@ export default function DashboardPage() {
         </div>
 
         <div className="flex flex-wrap items-center gap-2.5">
+          {isDemoSession && (
+            <button
+              type="button"
+              onClick={() => {
+                setPresentationOpen(true);
+                setPresentationHidden(false);
+              }}
+              className="btn-secondary text-xs px-4 py-2 min-h-[38px]"
+              data-testid="command-center-presentation-btn"
+            >
+              Open Presentation Guide
+            </button>
+          )}
           <Link prefetch={false} href="/daily-monitoring" className="btn-primary text-xs px-4 py-2 min-h-[38px]">
             + Record Inspection
           </Link>
@@ -194,6 +210,56 @@ export default function DashboardPage() {
         </div>
       </div>
 
+      {/* Primary KPI Grid */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        <GlassMetricCard
+          title="Monitored Sites"
+          value={analytics?.active_locations ?? 0}
+          subtitle={`${highCriticalCount} high/critical priority · +${analytics?.supporting_nodes ?? 2} network nodes`}
+          provenance="persisted"
+          icon={<MapPin className="w-5 h-5" />}
+        />
+        <GlassMetricCard
+          title="Workflow Queue"
+          value={analytics?.pending_requests ?? 0}
+          subtitle={`${activeInterventionsCount} active interventions · ${analytics?.total_requests ?? 0} total`}
+          provenance="persisted"
+          icon={<ClipboardList className="w-5 h-5" />}
+        />
+        <GlassMetricCard
+          title="Measured Collected"
+          value={formatWeight(analytics?.total_weight_kg)}
+          subtitle={`From ${analytics?.total_cleanups ?? 0} logged field cleanups`}
+          provenance="observed"
+          icon={<Scale className="w-5 h-5" />}
+        />
+        <GlassMetricCard
+          title="Verified Recovery"
+          value={analytics?.verified_recoveries ?? 0}
+          subtitle={`${analytics?.unverified_recoveries ?? 0} pending · ${analytics?.partner_accepted_count ?? 0} partner-accepted`}
+          provenance="persisted"
+          icon={<Recycle className="w-5 h-5" />}
+        />
+      </div>
+
+      </div>
+      {isDemoSession && (
+        <div
+          className="px-4 py-2.5 rounded-2xl border border-[#AE9470]/45 bg-[#F1EBE1]/75 flex flex-wrap items-center justify-between gap-2 text-xs text-[#182D29]"
+          data-testid="command-center-demo-banner"
+        >
+          <span>
+            <strong className="font-semibold text-[#19463F]">
+              {demoState?.scenario_name || "Mumbai Coastal Intelligence — First Flush Scenario"}
+            </strong>{" "}
+            · Simulated demonstration workspace isolated from real municipal records.
+          </span>
+          <span className="font-mono text-[11px] text-[#65756F]">
+            Lead window: {demoState?.forecast_lead_hours ?? 3.5}h · Dry spell: {demoState?.dry_days ?? 12}d
+          </span>
+        </div>
+      )}
+      <CoastalOperations locations={locations} risks={riskByLoc} forecasts={forecasts} analytics={analytics} onDetails={setSelectedLoc} rainfall={demoState?.active_rainfall_mm_hr ?? 0}/>
       {/* Rainfall Context Banner */}
       <GlassPanel variant="elevated" className="grid md:grid-cols-3 gap-5 items-center">
         <div className="flex items-start gap-3.5">
@@ -242,49 +308,6 @@ export default function DashboardPage() {
         </div>
       </GlassPanel>
 
-      {/* Primary KPI Grid */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        <GlassMetricCard
-          title="Monitored Sites"
-          value={analytics?.active_locations ?? 0}
-          subtitle={`${highCriticalCount} high/critical priority · +${analytics?.supporting_nodes ?? 2} network nodes`}
-          provenance="persisted"
-          icon={<MapPin className="w-5 h-5" />}
-        />
-        <GlassMetricCard
-          title="Workflow Queue"
-          value={analytics?.pending_requests ?? 0}
-          subtitle={`${activeInterventionsCount} active interventions · ${analytics?.total_requests ?? 0} total`}
-          provenance="persisted"
-          icon={<ClipboardList className="w-5 h-5" />}
-        />
-        <GlassMetricCard
-          title="Measured Collected"
-          value={formatWeight(analytics?.total_weight_kg)}
-          subtitle={`From ${analytics?.total_cleanups ?? 0} logged field cleanups`}
-          provenance="observed"
-          icon={<Scale className="w-5 h-5" />}
-        />
-        <GlassMetricCard
-          title="Verified Recovery"
-          value={analytics?.verified_recoveries ?? 0}
-          subtitle={`${analytics?.unverified_recoveries ?? 0} pending · ${analytics?.partner_accepted_count ?? 0} partner-accepted`}
-          provenance="persisted"
-          icon={<Recycle className="w-5 h-5" />}
-        />
-      </div>
-
-      <section className="decision-grid" aria-label="Catchment priorities">
-        <div className="glass-panel p-5">
-          <div className="flex flex-wrap items-center justify-between gap-3 mb-4"><div><p className="eyebrow">Catchment intelligence</p><h2 className="mt-2">A connected view of the coast.</h2></div><Link prefetch={false} href="/digital-twin" className="btn-secondary">Open Digital Twin</Link></div>
-          <div className="dashboard-map"><DashboardMap locations={locations} risks={riskByLoc} selectedId={selectedLoc?.id} onSelectLocation={setSelectedLoc} basemap="dark" showNetwork showLabels={false}/></div>
-          <p className="text-xs text-muted-silver mt-3">Mumbai geographic context · Conceptual station coordinates, not surveyed infrastructure.</p>
-        </div>
-        <aside className="decision-rail"><div><p className="eyebrow">Operational priorities</p><h2>Focus the next intervention.</h2><p>Review assessed locations, then test crew feasibility before approving a field response.</p>
-          <ul>{[...locations].sort((a,b)=>(riskByLoc.get(b.id)?.total_risk_score ?? -1)-(riskByLoc.get(a.id)?.total_risk_score ?? -1)).slice(0,3).map(loc=><li key={loc.id}><button className="text-left hover:text-sea-glass" onClick={()=>setSelectedLoc(loc)}>{loc.name}</button><RiskStatusBadge category={riskByLoc.get(loc.id)?.risk_category}/></li>)}</ul></div>
-          <Link prefetch={false} href="/rainclock" className="btn-primary">Plan with RainClock</Link>
-        </aside>
-      </section>
       {/* Interactive Location Overview */}
       <GlassPanel>
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 mb-5">

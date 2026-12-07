@@ -2,8 +2,7 @@ import { test, expect } from "@playwright/test";
 
 async function signIn(page: import("@playwright/test").Page) {
   await page.goto("/sign-in");
-  await page.getByRole("button", {name:"Admin",exact:true}).click();
-  await page.getByRole("button", {name:"Sign In",exact:true}).click();
+  await page.getByRole("button", {name:/^Administrator/}).click();
   await expect(page).toHaveURL(/\/dashboard/);
 }
 
@@ -67,7 +66,7 @@ test("Cinematic hero retains viewport height and usable navigation with reduced 
   for (const viewport of [{width:1920,height:1080},{width:1440,height:900},{width:1024,height:768},{width:768,height:1024},{width:390,height:844}]) {
     await page.setViewportSize(viewport);
     await page.goto("/");
-    await expect(page.getByRole("heading",{name:/Predict the Storm/})).toBeVisible();
+    await expect(page.getByRole("heading",{name:/Predict the Storm/i})).toBeVisible();
     expect(await page.locator(".cinematic-hero:visible").evaluate(el=>el.clientHeight)).toBeGreaterThanOrEqual(viewport.height);
     expect(await page.evaluate(()=>document.documentElement.scrollWidth <= innerWidth)).toBeTruthy();
   }

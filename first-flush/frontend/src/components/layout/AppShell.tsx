@@ -28,6 +28,9 @@ import { useAuth } from "@/lib/auth-context";
 import { api } from "@/lib/api";
 import { cn } from "@/lib/utils";
 import { GlassCommandPalette } from "@/components/ui/GlassCommandPalette";
+import { DemoProvider, useDemo } from "@/components/demo/DemoContext";
+import { DemoWorkspaceBar } from "@/components/demo/DemoWorkspaceBar";
+import { PresentationGuide } from "@/components/demo/PresentationGuide";
 
 export const APP_NAV_ITEMS = [
   { href: "/dashboard", label: "Command Center", icon: LayoutDashboard },
@@ -81,35 +84,35 @@ export function GlassSidebar({
               className={cn(
                 "relative flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium transition-all duration-200",
                 active
-                  ? "bg-emerald-aqua/14 text-emerald-aqua border border-emerald-aqua/25 shadow-sm"
-                  : "text-muted-silver hover:text-soft-ivory hover:bg-white/5 border border-transparent"
+                  ? "bg-ocean-crystal/14 text-ocean-crystal border border-ocean-crystal/28 shadow-sm"
+                  : "text-ink-secondary hover:text-ink-primary hover:bg-white/6 border border-transparent"
               )}
             >
               <Icon className="w-[18px] h-[18px] shrink-0" aria-hidden="true" />
               {!collapsed && <span className="truncate">{item.label}</span>}
               {active && !collapsed && (
-                <span className="ml-auto w-1.5 h-1.5 rounded-full bg-emerald-aqua" aria-hidden="true" />
+                <span className="ml-auto w-1.5 h-1.5 rounded-full bg-ocean-crystal" aria-hidden="true" />
               )}
             </Link>
           );
         })}
       </nav>
 
-      <div className="border-t border-white/10 p-3 space-y-2">
-        {!collapsed && <Link prefetch={false} href="/image-credits" className="block px-2 text-[10px] text-muted-silver hover:text-soft-ivory">Context photography · credits</Link>}
+      <div className="border-t border-arctic-silver/15 p-3 space-y-2">
+        {!collapsed && <Link prefetch={false} href="/image-credits" className="block px-2 text-[10px] text-ink-muted hover:text-ink-primary">3D & photography credits</Link>}
         {user && (
           <Link prefetch={false}
             href="/profile"
             onClick={onNavigate}
-            className="flex items-center gap-3 px-2.5 py-2 rounded-xl hover:bg-white/5 transition-colors"
+            className="flex items-center gap-3 px-2.5 py-2 rounded-xl hover:bg-white/6 transition-colors"
           >
-            <div className="w-8 h-8 rounded-full bg-midnight-teal border border-emerald-aqua/25 flex items-center justify-center shrink-0">
-              <UserIcon className="w-4 h-4 text-sea-glass" aria-hidden="true" />
+            <div className="w-8 h-8 rounded-full bg-ocean-slate border border-ocean-crystal/30 flex items-center justify-center shrink-0">
+              <UserIcon className="w-4 h-4 text-ocean-crystal" aria-hidden="true" />
             </div>
             {!collapsed && (
               <div className="min-w-0 flex-1">
-                <p className="text-xs font-semibold text-soft-ivory truncate">{user.full_name}</p>
-                <p className="text-[11px] text-muted-silver capitalize truncate">
+                <p className="text-xs font-semibold text-ink-primary truncate">{user.full_name}</p>
+                <p className="text-[11px] text-ink-muted capitalize truncate">
                   {user.role.replace(/_/g, " ")}
                 </p>
               </div>
@@ -151,8 +154,17 @@ export function GlassSidebar({
 }
 
 export function AppShell({ children }: { children: React.ReactNode }) {
+  return (
+    <DemoProvider>
+      <AppShellInner>{children}</AppShellInner>
+    </DemoProvider>
+  );
+}
+
+function AppShellInner({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const { user, isLoading, isAuthenticated } = useAuth();
+  const { scenarioVersion } = useDemo();
   const [collapsed, setCollapsed] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
   const [paletteOpen, setPaletteOpen] = useState(false);
@@ -210,7 +222,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         });
       })
       .catch(() => setStatusMeta({ mode: "Status unavailable", forecastSource: "Unavailable", pendingRequests: 0 }));
-  }, [isAuthenticated, pathname]);
+  }, [isAuthenticated, pathname, scenarioVersion]);
 
   if (isLoading) {
     return (
@@ -287,7 +299,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               aria-label="Open quick command palette"
             >
               <Command className="w-3.5 h-3.5" aria-hidden="true" />
-              <span className="hidden md:inline">Jump</span>
+              <span className="hidden xl:inline">Search locations, records…</span><span className="hidden md:inline xl:hidden">Search</span>
               <kbd className="hidden md:inline text-[10px] font-mono px-1.5 py-0.5 rounded bg-obsidian/70 border border-white/10">
                 ⌘K
               </kbd>
@@ -351,6 +363,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             )}
           </div>
         </header>
+
+        <DemoWorkspaceBar />
+        <PresentationGuide />
 
         <main id="main-content" className="operational-main flex-1 min-w-0"><div key={pathname} className="page-arrival">{children}</div></main>
       </div>

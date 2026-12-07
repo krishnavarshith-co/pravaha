@@ -1,9 +1,11 @@
 "use client";
 
-import { FlowMark } from "@/components/brand/PravahaBrand";
 import React, { useState } from "react";
+import Image from "next/image";
 import Link from "next/link";
 import { ArrowLeft, Info } from "lucide-react";
+import { FlowMark } from "@/components/brand/PravahaBrand";
+import { PremiumButton } from "@/components/ui/LiquidGlass";
 import { api } from "@/lib/api";
 import { getErrorMessage } from "@/lib/utils";
 
@@ -27,25 +29,45 @@ export default function ForgotPasswordPage() {
   };
 
   return (
-    <div className="min-h-screen bg-obsidian text-soft-ivory flex items-center justify-center p-6">
-      <div className="w-full max-w-md glass-panel-elevated p-6 sm:p-8 space-y-6">
+    <div className="sign-in-page min-h-screen flex items-center justify-center p-6">
+      <Image
+        src="/images/marine-rain.jpg"
+        alt="Monsoon rain over the Mumbai coastline at dusk"
+        fill
+        sizes="100vw"
+        className="signin-background"
+        priority
+      />
+      <div className="signin-lighting" aria-hidden="true" />
+
+      <div className="w-full max-w-md glass-panel-elevated p-6 sm:p-8 space-y-6 relative z-10">
         <div className="flex items-center justify-between">
-          <Link prefetch={false} href="/sign-in" className="inline-flex items-center gap-2 text-xs text-muted-silver hover:text-soft-ivory">
-            <ArrowLeft className="w-3.5 h-3.5" /> Back to Sign In
+          <Link
+            prefetch={false}
+            href="/sign-in"
+            className="inline-flex items-center gap-2 text-xs text-ink-secondary hover:text-ink-primary transition-colors"
+          >
+            <ArrowLeft className="w-3.5 h-3.5" aria-hidden="true" /> Back to Sign In
           </Link>
-          <FlowMark className="w-5 h-5 text-emerald-aqua" />
+          <FlowMark className="w-6 h-6" variant="platinum" />
         </div>
 
         <div>
-          <h1 className="text-2xl font-semibold">Password Recovery</h1>
-          <p className="text-sm text-muted-silver mt-1">
-            Check password recovery configuration for this prototype instance.
+          <p className="eyebrow mb-2">Account Diagnostics</p>
+          <h1 className="text-2xl font-display font-semibold text-ink-primary">
+            Password Recovery
+          </h1>
+          <p className="text-sm text-ink-secondary mt-1.5">
+            Check password recovery configuration for this PRAVAHA instance.
           </p>
         </div>
 
         <form onSubmit={handleSubmit} className="space-y-4">
           <div>
-            <label htmlFor="recover-email" className="block text-sm font-medium mb-1.5">
+            <label
+              htmlFor="recover-email"
+              className="block text-sm font-medium text-ink-primary mb-1.5"
+            >
               Account email
             </label>
             <input
@@ -59,14 +81,24 @@ export default function ForgotPasswordPage() {
               className="glass-input w-full px-4 py-3 text-sm"
             />
           </div>
-          <button type="submit" disabled={submitting} className="btn-primary w-full py-3">
+          <PremiumButton
+            type="submit"
+            variant="primary"
+            loading={submitting}
+            disabled={submitting}
+            className="w-full py-3"
+          >
             {submitting ? "Checking..." : "Check Recovery Status"}
-          </button>
+          </PremiumButton>
         </form>
 
         {statusMsg && (
-          <div className="flex items-start gap-2.5 p-4 rounded-xl bg-champagne/10 border border-champagne/25 text-xs text-soft-ivory leading-relaxed">
-            <Info className="w-4 h-4 text-champagne shrink-0 mt-0.5" />
+          <div
+            role="status"
+            aria-live="polite"
+            className="flex items-start gap-2.5 p-4 rounded-xl bg-ocean-crystal/10 border border-ocean-crystal/25 text-xs text-ink-primary leading-relaxed"
+          >
+            <Info className="w-4 h-4 text-ocean-crystal shrink-0 mt-0.5" aria-hidden="true" />
             <span>{statusMsg}</span>
           </div>
         )}

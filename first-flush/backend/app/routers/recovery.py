@@ -97,12 +97,23 @@ async def upload_evidence(
     if not record:
         raise HTTPException(status_code=404, detail="Recovery record not found.")
 
-    url = await save_validated_image(file, f"recovery/{record_id}", "evidence")
+    demo_sid = getattr(current_user, "demo_session_id", None) if getattr(current_user, "is_demo", False) else None
+    subdir = f"demo/{demo_sid}/recovery/{record_id}" if demo_sid else f"recovery/{record_id}"
+    url = await save_validated_image(file, subdir, "evidence")
     urls = list(record.photo_evidence_urls or [])
     urls.append(url)
     record.photo_evidence_urls = urls
     record.updated_at = datetime.utcnow()
-
+    db.add(
+        AuditLog(
+            id=str(uuid.uuid4()),
+            user_id=current_user.id,
+            action="recovery_evidence_uploaded",
+            entity_type="recovery",
+            entity_id=record.id,
+            details={"recovery_number": record.recovery_number, "url": url},
+        )
+    )
     await db.commit()
     return {"url": url, "total_evidence_files": len(urls)}
 

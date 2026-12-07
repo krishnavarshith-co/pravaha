@@ -3,8 +3,7 @@ import path from "node:path";
 
 async function login(page: Page) {
   await page.goto("/sign-in");
-  await page.getByRole("button", { name: "Admin", exact: true }).click();
-  await page.getByRole("button", { name: "Sign In", exact: true }).click();
+  await page.getByRole("button", { name: /^Administrator/ }).click();
   await expect(page).toHaveURL(/dashboard/);
 }
 
@@ -13,8 +12,7 @@ test("Requested destination, command keyboard navigation, and persisted accessib
 }) => {
   await page.goto("/recovery");
   await expect(page).toHaveURL(/sign-in\?next=/);
-  await page.getByRole("button", { name: "Admin", exact: true }).click();
-  await page.getByRole("button", { name: "Sign In", exact: true }).click();
+  await page.getByRole("button", { name: /^Administrator/ }).click();
   await expect(page).toHaveURL(/\/recovery$/);
   await page
     .getByRole("button", { name: "Open quick command palette" })

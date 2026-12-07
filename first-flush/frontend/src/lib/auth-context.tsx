@@ -3,7 +3,7 @@
 import React, { createContext, useCallback, useContext, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { api } from "./api";
-import type { User } from "./types";
+import type { DemoRole, User } from "./types";
 
 interface AuthContextType {
   user: User | null;
@@ -11,6 +11,8 @@ interface AuthContextType {
   isAuthenticated: boolean;
   login: (email: string, password: string) => Promise<User>;
   register: (email: string, password: string, fullName: string, role?: string) => Promise<User>;
+  startDemo: (role: DemoRole, presentationMode?: boolean) => Promise<User>;
+  switchDemoRole: (role: DemoRole) => Promise<User>;
   logout: () => Promise<void>;
   refreshUser: () => Promise<void>;
 }
@@ -57,6 +59,18 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     return data.user;
   }, []);
 
+  const startDemo = useCallback(async (role: DemoRole, presentationMode = false) => {
+    const data = await api.startDemoSession(role, presentationMode);
+    setUser(data.user);
+    return data.user;
+  }, []);
+
+  const switchDemoRole = useCallback(async (role: DemoRole) => {
+    const data = await api.switchDemoRole(role);
+    setUser(data.user);
+    return data.user;
+  }, []);
+
   const register = useCallback(
     async (email: string, password: string, fullName: string, role = "field_operator") => {
       const data = await api.register(email, password, fullName, role);
@@ -68,6 +82,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   const logout = useCallback(async () => {
     await api.logout().catch(() => {});
+    try {
+      if (typeof window !== "undefined") {
+        window.sessionStorage.removeItem("pravaha_open_presentation");
+        window.sessionStorage.removeItem("pravaha_presentation_open");
+      }
+    } catch {}
     setUser(null);
     router.replace("/sign-in");
     router.refresh();
@@ -81,6 +101,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         isAuthenticated: !!user,
         login,
         register,
+        startDemo,
+        switchDemoRole,
         logout,
         refreshUser,
       }}

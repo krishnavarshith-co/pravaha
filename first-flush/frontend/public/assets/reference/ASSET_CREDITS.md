@@ -1,0 +1,14 @@
+# PRAVAHA reference presentation artwork
+
+Created on 6 December 2026 with the built-in OpenAI image generation tool from the user's supplied reference images. Files are optimized WebP derivatives; alpha is retained for the isolated sculpture, droplet and icon atlas. These images are design illustrations, not environmental evidence or photographs of an installed PRAVAHA system. Existing documentary photography retains its existing attribution.
+
+| Asset | Reference and generation prompt |
+| --- | --- |
+| `flow-sculpture.webp` | Reference 1. Extract only the optical glass water-wave sculpture and floating droplets. Preserve its tapered lower-left tail, layered jade glass ribbons, curl rising on the right and crest pointing upper left. Preserve luminous ivory and pale gold reflections. Remove text, browser, controls and background. Transparent background, subtle contact shadow, no lettering. |
+| `coastal-district.webp` | Reference 5. Recreate only the architectural background. Remove browser, text, panels, labels and cyan network graphics. Preserve the coastal district's glass towers, cream terrace buildings, roof greenery, palms, roads, seawall and outfall. Reconstruct obscured background. Wide landscape illustration with architecture on the right and ocean/promenade on the left. |
+| `silk-waves.webp` | Reference 9. Extract the luminous ivory and pale silver-sage flowing-wave background. Remove every UI element, text, logo, browser frame, footer and divider. Preserve delicate translucent ribbons and white/champagne edge highlights. Leave upper central space empty, concentrate waves at the edges and bottom. |
+| `sign-in-studio.webp` | Reference 10. Recreate the background only. Remove all UI, text, form, sculpture and droplets. Preserve the pale ivory studio, low curved travertine plinth, caustics, curved stair edges and fine warm light strips. Keep the upper left empty so the sculpture can be composited separately. |
+| `principle-icons.webp` | Reference 8. Transparent 3-column × 2-row icon atlas with equal centered cells. First row: glass human with orbit ring, three stacked glass layers, missing-data bar chart. Second row: glass check shield, three glass cubes, glass handshake. Match sage/ivory dimensional materials; no text, panels or background. |
+| `glass-droplet.webp` | Reference 8. Extract the large optical-glass teardrop. Preserve its slender apex, asymmetric rounded base, jade glass edges and luminous silver/ivory/champagne reflections. Retain a short glass ribbon beneath it. Transparent background; remove UI and all other objects. |
+
+The reference assets provide the initial presentation. “Explore in live 3D” and “Orbit in live 3D” open the existing real-time scene. Station markers and route connections on the illustrated overview are interactive HTML/SVG backed by the existing catchment data and risk calculations; their positions describe the illustration, not surveyed coordinates.

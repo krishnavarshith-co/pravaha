@@ -1,6 +1,6 @@
 "use client";
 
-import { useUIPreferences } from "@/lib/ui-preferences";
+import { useUIPreferences, useRenderingProfile } from "@/lib/ui-preferences";
 import React, {
   useCallback,
   useEffect,
@@ -46,6 +46,7 @@ import {
   type OperatingMode,
   type ViewContextMode,
 } from "@/lib/catchment-twin-data";
+import { ReferenceDistrict } from "./ReferenceDistrict";
 import { CatchmentSceneContent } from "./CatchmentSceneObjects";
 
 function detectWebGLSupport(): boolean {
@@ -65,13 +66,21 @@ function detectWebGLSupport(): boolean {
 
 export default function CatchmentDigitalTwin3D({
   embedded = false,
+  externalMode,
+  externalRainfallMmHr,
+  externalDryDays,
 }: {
   embedded?: boolean;
+  externalMode?: OperatingMode;
+  externalRainfallMmHr?: number;
+  externalDryDays?: number;
 }) {
   const { preferences, systemReduced } = useUIPreferences();
+  const rendering = useRenderingProfile();
   const consoleRef = useRef<HTMLDivElement>(null);
   const detailDialogRef = useRef<HTMLDialogElement>(null);
 
+  const [liveScene, setLiveScene] = useState(embedded);
   const [webglSupported] = useState<boolean>(() => detectWebGLSupport());
   const [reducedMotion, setReducedMotion] = useState<boolean>(() =>
     typeof window !== "undefined"
@@ -90,11 +99,21 @@ export default function CatchmentDigitalTwin3D({
   >("environment");
   const [cameraPreset, setCameraPreset] = useState<CameraPreset>("overview");
   const [rainfallMmHr, setRainfallMmHr] = useState<number>(
-    OPERATING_MODES.forecast.defaultRainfallMmHr,
+    externalRainfallMmHr ?? OPERATING_MODES.forecast.defaultRainfallMmHr,
   );
   const [dryDays, setDryDays] = useState<number>(
-    OPERATING_MODES.forecast.defaultDryDays,
+    externalDryDays ?? OPERATING_MODES.forecast.defaultDryDays,
   );
+  const [prevExtKey, setPrevExtKey] = useState<string>(
+    `${externalMode ?? ""}|${externalRainfallMmHr ?? ""}|${externalDryDays ?? ""}`,
+  );
+  const nextExtKey = `${externalMode ?? ""}|${externalRainfallMmHr ?? ""}|${externalDryDays ?? ""}`;
+  if (nextExtKey !== prevExtKey && (externalMode !== undefined || externalRainfallMmHr !== undefined || externalDryDays !== undefined)) {
+    setPrevExtKey(nextExtKey);
+    if (externalMode !== undefined) setOperatingMode(externalMode);
+    if (externalRainfallMmHr !== undefined) setRainfallMmHr(externalRainfallMmHr);
+    if (externalDryDays !== undefined) setDryDays(externalDryDays);
+  }
   const [flowEnabled, setFlowEnabled] = useState(true);
   const [riskLayerEnabled, setRiskLayerEnabled] = useState(true);
   const [controlsCollapsed, setControlsCollapsed] = useState(false);
@@ -163,12 +182,14 @@ export default function CatchmentDigitalTwin3D({
 
   const handleResetCamera = useCallback(() => {
     setStoryActive(false);
+    setLiveScene(embedded);
     setSelectedId(null);
     setCameraPreset("overview");
     setResetNonce((n) => n + 1);
-  }, []);
+  }, [embedded]);
 
   const applyCameraPreset = useCallback((preset: CameraPreset) => {
+    setLiveScene(true);
     setStoryActive(false);
     if (preset === "outfall") {
       setSelectedId("outfall-001");
@@ -185,6 +206,7 @@ export default function CatchmentDigitalTwin3D({
 
   const applyGuidedStep = useCallback(
     (index: number) => {
+      setLiveScene(true);
       const clamped = Math.max(
         0,
         Math.min(GUIDED_STORY_STEPS.length - 1, index),
@@ -322,6 +344,7 @@ export default function CatchmentDigitalTwin3D({
 
   return (
     <section
+      id={embedded ? undefined : "digital-twin-preview"}
       aria-labelledby="catchment-twin-heading"
       data-fullscreen={isFullscreen}
       className={
@@ -335,7 +358,7 @@ export default function CatchmentDigitalTwin3D({
       <div
         ref={consoleRef}
         data-testid="catchment-digital-twin-console"
-        className={`relative mx-auto overflow-hidden border border-white/10 bg-[var(--color-obsidian)] shadow-[0_28px_84px_-24px_rgba(0,0,0,0.92)] transition-all duration-300 ${
+        className={`relative mx-auto overflow-hidden border border-arctic-silver/15 bg-[var(--color-atlantic-black)] shadow-[0_28px_84px_-24px_rgba(0,0,0,0.92)] transition-all duration-300 ${
           isFullscreen
             ? "w-full h-full rounded-none border-0"
             : "w-full max-w-[1460px] rounded-[22px] flex flex-col lg:block lg:h-[85vh] lg:min-h-[736px] lg:max-h-[920px]"
@@ -353,11 +376,11 @@ export default function CatchmentDigitalTwin3D({
           role="region"
           aria-label="Interactive 3D coastal drainage environment"
         >
-          {webglSupported && hasEnteredView ? (
+          {!liveScene ? <ReferenceDistrict risks={nodeRisks} selected={selectedId} onSelect={handleSelectStation} flow={flowEnabled} risk={riskLayerEnabled} paused={paused || reducedMotion} onExplore={() => setLiveScene(true)} rainfall={rainfallMmHr} /> : webglSupported && hasEnteredView ? (
             <Canvas
-              shadows="soft"
-              dpr={[1, 1.5]}
-              frameloop={paused || reducedMotion ? "demand" : "always"}
+              shadows={rendering.shadows}
+              dpr={rendering.dpr}
+              frameloop={paused || reducedMotion || rendering.lowPower ? "demand" : "always"}
               camera={{
                 position: [75, 85, 115],
                 fov: 43,
@@ -392,21 +415,22 @@ export default function CatchmentDigitalTwin3D({
                 resetNonce={resetNonce}
                 onInteractionReady={handleSceneReady}
                 visualLayer={visualLayer}
+                lowPower={rendering.lowPower}
                 onManualCameraControl={() => setStoryActive(false)}
               />
             </Canvas>
           ) : (
-            <div className="w-full h-full flex flex-col items-center justify-center p-8 text-center bg-[var(--color-deep-ocean)]">
+            <div className="w-full h-full flex flex-col items-center justify-center p-8 text-center bg-[var(--color-midnight-navy)]">
               <Waves
-                className="w-10 h-10 text-[var(--color-sea-glass)] mb-3"
+                className="w-10 h-10 text-[var(--color-ocean-crystal)] mb-3"
                 aria-hidden="true"
               />
-              <p className="text-base font-medium text-[var(--color-soft-ivory)]">
+              <p className="text-base font-medium text-[var(--color-ink-primary)]">
                 {webglSupported
                   ? "The 3D district loads as you approach this section."
                   : "WebGL 3D rendering is unavailable in this browser context."}
               </p>
-              <p className="text-sm text-[var(--color-muted-silver)] max-w-md mt-1">
+              <p className="text-sm text-[var(--color-ink-secondary)] max-w-md mt-1">
                 Select any station below to inspect illustrative risk factors
                 across the conceptual network.
               </p>
@@ -415,47 +439,42 @@ export default function CatchmentDigitalTwin3D({
         </div>
 
         {/* THREE-BAND COMPOSITIONAL HUD OVERLAY */}
-        <div className="relative lg:absolute lg:inset-0 z-10 pointer-events-none flex flex-col lg:justify-between p-4 sm:p-5 lg:p-6 gap-3.5 lg:gap-3">
+        <div className="relative lg:absolute lg:inset-0 z-10 pointer-events-none flex flex-col lg:justify-between p-3 sm:p-4 lg:p-5 gap-3 lg:gap-2.5">
           {/* BAND 1: CLEAN HEADER + CAMERA / VIEW TOOLBAR */}
-          <header className="pointer-events-auto flex flex-col lg:flex-row lg:items-start lg:justify-between gap-3 shrink-0">
-            <div className="space-y-1 min-w-0 lg:min-w-[430px] max-w-xl">
+          <header className="pointer-events-auto flex flex-col lg:flex-row lg:items-start lg:justify-between gap-2.5 shrink-0">
+            <div className="space-y-1 min-w-0 lg:min-w-[340px] max-w-md">
               <div className="flex flex-wrap items-center gap-2">
-                <span className="inline-flex items-center gap-1.5 text-xs font-medium tracking-wide text-[var(--color-sea-glass)]">
+                <span className="inline-flex items-center gap-1.5 text-xs font-mono tracking-[0.12em] uppercase text-[var(--color-ocean-crystal)]">
                   <span
-                    className="w-1.5 h-1.5 rounded-full bg-[var(--color-sea-glass)]"
+                    className="w-1.5 h-1.5 rounded-full bg-[var(--color-ocean-crystal)]"
                     aria-hidden="true"
                   />
                   Catchment Digital Twin
                 </span>
-                <span className="text-xs px-2.5 py-0.5 rounded-full bg-[var(--color-midnight-teal)]/90 border border-[var(--color-champagne)]/30 text-[var(--color-champagne)]">
-                  Conceptual district · Not surveyed infrastructure
+                <span className="text-[11px] px-2.5 py-0.5 rounded-full bg-[var(--color-midnight-navy)]/80 border border-arctic-silver/20 text-[var(--color-glacial-platinum)] backdrop-blur-md">
+                  Conceptual district · {monitoredNodes.length} monitored · {supportingNodes.length} supporting
                 </span>
               </div>
 
               <h2
                 id="catchment-twin-heading"
-                className="font-semibold tracking-tight text-[var(--color-soft-ivory)]"
+                className="font-display font-semibold tracking-tight text-[var(--color-ink-primary)]"
                 style={{
-                  fontSize: "clamp(1.38rem, 1.9vw, 1.88rem)",
+                  fontSize: "clamp(1.25rem, 1.65vw, 1.65rem)",
                   lineHeight: 1.15,
                 }}
               >
-                See the network. Anticipate the impact.
+                See the network.<br /><em>Anticipate the impact.</em>
               </h2>
-
-              <p className="text-xs sm:text-[13px] text-[var(--color-muted-silver)] leading-snug">
-                Explore how rainfall risk moves through a connected conceptual
-                drainage network.
-              </p>
             </div>
 
             {/* TOP-RIGHT COMPACT TOOLBAR */}
-            <div className="district-controls flex flex-wrap lg:justify-end items-center gap-2 self-start lg:max-w-[740px]">
+            <div className="district-controls flex flex-wrap lg:justify-end items-center gap-1.5 self-start lg:max-w-[740px]">
               {/* View Context */}
               <div
                 role="group"
                 aria-label="Digital twin context framing"
-                className="inline-flex items-center p-1 rounded-xl bg-[var(--color-midnight-teal)]/88 border border-white/10 backdrop-blur-xl"
+                className="inline-flex items-center p-1 rounded-xl bg-[var(--color-midnight-navy)]/76 border border-arctic-silver/15 backdrop-blur-2xl"
               >
                 <button
                   type="button"
@@ -464,14 +483,14 @@ export default function CatchmentDigitalTwin3D({
                     setViewContext("geographic");
                     setVisualLayer("environment");
                   }}
-                  className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium transition-colors cursor-pointer min-h-[32px] ${
+                  className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-medium transition-colors cursor-pointer min-h-[30px] ${
                     visualLayer === "environment"
-                      ? "bg-[var(--color-elevated-slate)] text-[var(--color-soft-ivory)] border border-[var(--color-sea-glass)]/35"
-                      : "text-[var(--color-muted-silver)] hover:text-[var(--color-soft-ivory)] border border-transparent"
+                      ? "bg-[var(--color-elevated-surface)] text-[var(--color-ink-primary)] border border-[var(--color-ocean-crystal)]/35"
+                      : "text-[var(--color-ink-secondary)] hover:text-[var(--color-ink-primary)] border border-transparent"
                   }`}
                 >
                   <Compass
-                    className="w-3.5 h-3.5 text-[var(--color-champagne)]"
+                    className="w-3.5 h-3.5 text-[var(--color-glacial-platinum)]"
                     aria-hidden="true"
                   />
                   <span>Environmental View</span>
@@ -480,17 +499,18 @@ export default function CatchmentDigitalTwin3D({
                   type="button"
                   aria-pressed={visualLayer === "infrastructure"}
                   onClick={() => {
+                    setLiveScene(true);
                     setViewContext("topology");
                     setVisualLayer("infrastructure");
                   }}
-                  className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium transition-colors cursor-pointer min-h-[32px] ${
+                  className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-medium transition-colors cursor-pointer min-h-[30px] ${
                     visualLayer === "infrastructure"
-                      ? "bg-[var(--color-elevated-slate)] text-[var(--color-soft-ivory)] border border-[var(--color-sea-glass)]/35"
-                      : "text-[var(--color-muted-silver)] hover:text-[var(--color-soft-ivory)] border border-transparent"
+                      ? "bg-[var(--color-elevated-surface)] text-[var(--color-ink-primary)] border border-[var(--color-ocean-crystal)]/35"
+                      : "text-[var(--color-ink-secondary)] hover:text-[var(--color-ink-primary)] border border-transparent"
                   }`}
                 >
                   <GitFork
-                    className="w-3.5 h-3.5 text-[var(--color-sea-glass)]"
+                    className="w-3.5 h-3.5 text-[var(--color-ocean-crystal)]"
                     aria-hidden="true"
                   />
                   <span>Infrastructure View</span>
@@ -499,7 +519,7 @@ export default function CatchmentDigitalTwin3D({
                   type="button"
                   className="twin-layer-button"
                   aria-pressed={visualLayer === "risk"}
-                  onClick={() => setVisualLayer("risk")}
+                  onClick={() => {setRiskLayerEnabled(true);setVisualLayer("risk");}}
                 >
                   <Activity size={14} /> Risk Intelligence
                 </button>
@@ -509,16 +529,16 @@ export default function CatchmentDigitalTwin3D({
               <div
                 role="group"
                 aria-label="Camera presets"
-                className="inline-flex items-center p-1 rounded-xl bg-[var(--color-midnight-teal)]/88 border border-white/10 backdrop-blur-xl"
+                className="inline-flex items-center p-1 rounded-xl bg-[var(--color-midnight-navy)]/76 border border-arctic-silver/15 backdrop-blur-2xl"
               >
                 <button
                   type="button"
                   aria-pressed={cameraPreset === "overview"}
                   onClick={() => applyCameraPreset("overview")}
-                  className={`px-2.5 py-1.5 rounded-lg text-xs font-medium transition-colors cursor-pointer min-h-[32px] ${
+                  className={`px-2.5 py-1 rounded-lg text-xs font-medium transition-colors cursor-pointer min-h-[30px] ${
                     cameraPreset === "overview"
-                      ? "bg-[var(--color-elevated-slate)] text-[var(--color-soft-ivory)]"
-                      : "text-[var(--color-muted-silver)] hover:text-[var(--color-soft-ivory)]"
+                      ? "bg-[var(--color-elevated-surface)] text-[var(--color-ink-primary)]"
+                      : "text-[var(--color-ink-secondary)] hover:text-[var(--color-ink-primary)]"
                   }`}
                 >
                   Overview
@@ -527,10 +547,10 @@ export default function CatchmentDigitalTwin3D({
                   type="button"
                   aria-pressed={cameraPreset === "flow"}
                   onClick={() => applyCameraPreset("flow")}
-                  className={`px-2.5 py-1.5 rounded-lg text-xs font-medium transition-colors cursor-pointer min-h-[32px] ${
+                  className={`px-2.5 py-1 rounded-lg text-xs font-medium transition-colors cursor-pointer min-h-[30px] ${
                     cameraPreset === "flow"
-                      ? "bg-[var(--color-elevated-slate)] text-[var(--color-soft-ivory)]"
-                      : "text-[var(--color-muted-silver)] hover:text-[var(--color-soft-ivory)]"
+                      ? "bg-[var(--color-elevated-surface)] text-[var(--color-ink-primary)]"
+                      : "text-[var(--color-ink-secondary)] hover:text-[var(--color-ink-primary)]"
                   }`}
                 >
                   Follow Flow
@@ -539,10 +559,10 @@ export default function CatchmentDigitalTwin3D({
                   type="button"
                   aria-pressed={cameraPreset === "outfall"}
                   onClick={() => applyCameraPreset("outfall")}
-                  className={`px-2.5 py-1.5 rounded-lg text-xs font-medium transition-colors cursor-pointer min-h-[32px] ${
+                  className={`px-2.5 py-1 rounded-lg text-xs font-medium transition-colors cursor-pointer min-h-[30px] ${
                     cameraPreset === "outfall"
-                      ? "bg-[var(--color-elevated-slate)] text-[var(--color-champagne)]"
-                      : "text-[var(--color-muted-silver)] hover:text-[var(--color-soft-ivory)]"
+                      ? "bg-[var(--color-elevated-surface)] text-[var(--color-ocean-crystal)]"
+                      : "text-[var(--color-ink-secondary)] hover:text-[var(--color-ink-primary)]"
                   }`}
                 >
                   View Outfall
@@ -550,14 +570,14 @@ export default function CatchmentDigitalTwin3D({
               </div>
 
               {/* Camera Reset, Fullscreen, Pause, Guided Tour */}
-              <div className="district-camera-actions inline-flex items-center gap-1 p-1 rounded-xl bg-[var(--color-midnight-teal)]/88 border border-white/10 backdrop-blur-xl">
+              <div className="district-camera-actions inline-flex items-center gap-1 p-1 rounded-xl bg-[var(--color-midnight-navy)]/76 border border-arctic-silver/15 backdrop-blur-2xl">
                 <button
                   type="button"
                   onClick={handleResetCamera}
-                  className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs text-[var(--color-soft-ivory)]/90 hover:text-[var(--color-soft-ivory)] hover:bg-[var(--color-elevated-slate)] transition-colors cursor-pointer min-h-[32px]"
+                  className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs text-[var(--color-ink-primary)]/90 hover:text-[var(--color-ink-primary)] hover:bg-[var(--color-elevated-surface)] transition-colors cursor-pointer min-h-[30px]"
                 >
                   <RotateCcw
-                    className="w-3.5 h-3.5 text-[var(--color-sea-glass)]"
+                    className="w-3.5 h-3.5 text-[var(--color-ocean-crystal)]"
                     aria-hidden="true"
                   />
                   <span>Reset Camera</span>
@@ -567,16 +587,16 @@ export default function CatchmentDigitalTwin3D({
                   type="button"
                   onClick={handleToggleFullscreen}
                   aria-label={isFullscreen ? "Exit Fullscreen" : "Fullscreen"}
-                  className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs text-[var(--color-soft-ivory)]/90 hover:text-[var(--color-soft-ivory)] hover:bg-[var(--color-elevated-slate)] transition-colors cursor-pointer min-h-[32px]"
+                  className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs text-[var(--color-ink-primary)]/90 hover:text-[var(--color-ink-primary)] hover:bg-[var(--color-elevated-surface)] transition-colors cursor-pointer min-h-[30px]"
                 >
                   {isFullscreen ? (
                     <Minimize2
-                      className="w-3.5 h-3.5 text-[var(--color-champagne)]"
+                      className="w-3.5 h-3.5 text-[var(--color-glacial-platinum)]"
                       aria-hidden="true"
                     />
                   ) : (
                     <Expand
-                      className="w-3.5 h-3.5 text-[var(--color-champagne)]"
+                      className="w-3.5 h-3.5 text-[var(--color-glacial-platinum)]"
                       aria-hidden="true"
                     />
                   )}
@@ -588,12 +608,12 @@ export default function CatchmentDigitalTwin3D({
                 <button
                   type="button"
                   onClick={() => setUserPaused((p) => !p)}
-                  className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium text-[var(--color-soft-ivory)] bg-[var(--color-elevated-slate)]/80 hover:bg-[var(--color-elevated-slate)] transition-colors cursor-pointer min-h-[32px]"
+                  className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-medium text-[var(--color-ink-primary)] bg-[var(--color-elevated-surface)]/80 hover:bg-[var(--color-elevated-surface)] transition-colors cursor-pointer min-h-[30px]"
                 >
                   {userPaused ? (
                     <>
                       <Play
-                        className="w-3.5 h-3.5 text-[var(--color-sea-glass)]"
+                        className="w-3.5 h-3.5 text-[var(--color-ocean-crystal)]"
                         aria-hidden="true"
                       />
                       <span>Play Animation</span>
@@ -601,7 +621,7 @@ export default function CatchmentDigitalTwin3D({
                   ) : (
                     <>
                       <Pause
-                        className="w-3.5 h-3.5 text-[var(--color-sea-glass)]"
+                        className="w-3.5 h-3.5 text-[var(--color-ocean-crystal)]"
                         aria-hidden="true"
                       />
                       <span>Pause Animation</span>
@@ -619,10 +639,10 @@ export default function CatchmentDigitalTwin3D({
                       applyGuidedStep(0);
                     }
                   }}
-                  className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium transition-colors cursor-pointer min-h-[32px] ${
+                  className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-medium transition-colors cursor-pointer min-h-[30px] ${
                     storyActive
-                      ? "bg-[var(--color-champagne)]/20 text-[var(--color-champagne)] border border-[var(--color-champagne)]/40"
-                      : "text-[var(--color-champagne)] hover:bg-[var(--color-elevated-slate)] border border-transparent"
+                      ? "bg-[var(--color-ocean-crystal)]/18 text-[var(--color-ocean-crystal)] border border-[var(--color-ocean-crystal)]/40"
+                      : "text-[var(--color-glacial-platinum)] hover:bg-[var(--color-elevated-surface)] border border-transparent"
                   }`}
                 >
                   <Sparkles className="w-3.5 h-3.5" aria-hidden="true" />
@@ -634,22 +654,22 @@ export default function CatchmentDigitalTwin3D({
             </div>
           </header>
 
-          {/* BAND 2: LEFT SCENARIO PANEL + OPEN 3D STAGE (+ OPTIONAL GUIDED BANNER) + RIGHT INSPECTOR */}
-          <div className="flex-1 min-h-0 flex flex-col lg:flex-row lg:items-stretch lg:justify-between gap-4">
-            {/* LEFT SCENARIO PANEL */}
+          {/* BAND 2: SLIM LEFT SCENARIO DRAWER + OPEN 3D STAGE (+ OPTIONAL GUIDED BANNER) + RIGHT INSPECTOR */}
+          <div className="flex-1 min-h-0 flex flex-col lg:flex-row lg:items-stretch lg:justify-between gap-3">
+            {/* SLIM LEFT SCENARIO DRAWER */}
             <aside
               data-testid="scenario-control-panel"
               aria-label="Scenario controls and operating modes"
-              className="pointer-events-auto lg:w-[288px] shrink-0 self-stretch lg:self-start max-h-full flex flex-col"
+              className="pointer-events-auto lg:w-[238px] shrink-0 self-stretch lg:self-start max-h-full flex flex-col"
             >
-              <div className="rounded-2xl bg-[var(--color-midnight-teal)]/84 border border-white/10 backdrop-blur-xl overflow-hidden flex flex-col max-h-full">
-                <div className="px-4 py-2.5 border-b border-white/8 flex items-center justify-between gap-2 shrink-0">
-                  <div className="flex items-center gap-2">
+              <div className="rounded-2xl bg-[var(--color-midnight-navy)]/76 border border-arctic-silver/15 backdrop-blur-2xl overflow-hidden flex flex-col max-h-full">
+                <div className="px-3.5 py-2 border-b border-arctic-silver/12 flex items-center justify-between gap-2 shrink-0">
+                  <div className="flex items-center gap-1.5">
                     <SlidersHorizontal
-                      className="w-3.5 h-3.5 text-[var(--color-sea-glass)]"
+                      className="w-3.5 h-3.5 text-[var(--color-ocean-crystal)]"
                       aria-hidden="true"
                     />
-                    <h3 className="text-xs font-semibold tracking-wide text-[var(--color-soft-ivory)]">
+                    <h3 className="text-xs font-semibold tracking-wide text-[var(--color-ink-primary)]">
                       Scenario Controls
                     </h3>
                   </div>
@@ -657,7 +677,7 @@ export default function CatchmentDigitalTwin3D({
                     type="button"
                     aria-expanded={!controlsCollapsed}
                     onClick={() => setControlsCollapsed((c) => !c)}
-                    className="inline-flex items-center gap-1 text-xs text-[var(--color-muted-silver)] hover:text-[var(--color-soft-ivory)] px-2 py-1 rounded-md hover:bg-white/6 cursor-pointer min-h-[28px]"
+                    className="inline-flex items-center gap-1 text-[11px] text-[var(--color-ink-secondary)] hover:text-[var(--color-ink-primary)] px-2 py-0.5 rounded-md hover:bg-white/6 cursor-pointer min-h-[26px]"
                   >
                     <span>{controlsCollapsed ? "Show" : "Hide"}</span>
                     {controlsCollapsed ? (
@@ -669,33 +689,14 @@ export default function CatchmentDigitalTwin3D({
                 </div>
 
                 {!controlsCollapsed && (
-                  <div className="p-3.5 space-y-3 overflow-y-auto">
-                    <div className="grid grid-cols-2 gap-2">
-                      <div className="rounded-xl bg-[var(--color-obsidian)]/75 border border-white/6 px-3 py-1.5 flex items-center justify-between">
-                        <span className="text-[11px] text-[var(--color-muted-silver)]">
-                          Monitoring
-                        </span>
-                        <span className="text-sm font-semibold font-mono text-[var(--color-soft-ivory)] tabular-nums">
-                          {monitoredNodes.length}
-                        </span>
-                      </div>
-                      <div className="rounded-xl bg-[var(--color-obsidian)]/75 border border-white/6 px-3 py-1.5 flex items-center justify-between">
-                        <span className="text-[11px] text-[var(--color-muted-silver)]">
-                          Supporting
-                        </span>
-                        <span className="text-sm font-semibold font-mono text-[var(--color-champagne)] tabular-nums">
-                          {supportingNodes.length}
-                        </span>
-                      </div>
-                    </div>
-
+                  <div className="p-2.5 space-y-2 overflow-y-auto">
                     {/* Operating Modes */}
-                    <div className="space-y-1.5">
-                      <span className="block text-[11px] font-medium text-[var(--color-muted-silver)]">
+                    <div className="space-y-1">
+                      <span className="block text-[10px] font-medium text-[var(--color-ink-muted)]">
                         Operating Mode
                       </span>
                       <div
-                        className="grid grid-cols-1 gap-1.5"
+                        className="grid grid-cols-1 gap-1"
                         role="group"
                         aria-label="Operating modes"
                       >
@@ -708,7 +709,7 @@ export default function CatchmentDigitalTwin3D({
                                 ? "var(--color-risk-critical)"
                                 : modeKey === "forecast"
                                   ? "var(--color-risk-moderate)"
-                                  : "var(--color-sea-glass)";
+                                  : "var(--color-ocean-crystal)";
                             return (
                               <button
                                 key={modeKey}
@@ -716,22 +717,22 @@ export default function CatchmentDigitalTwin3D({
                                 aria-pressed={active}
                                 data-testid={`mode-btn-${modeKey}`}
                                 onClick={() => handleModeSwitch(modeKey)}
-                                className={`text-left px-3 py-2 rounded-xl border transition-colors cursor-pointer min-h-[36px] ${
+                                className={`text-left px-2.5 py-1 rounded-xl border transition-colors cursor-pointer min-h-[29px] ${
                                   active
-                                    ? "bg-[var(--color-elevated-slate)] border-[var(--color-sea-glass)]/40 text-[var(--color-soft-ivory)]"
-                                    : "bg-[var(--color-obsidian)]/45 border-white/6 text-[var(--color-muted-silver)] hover:text-[var(--color-soft-ivory)] hover:border-white/14"
+                                    ? "bg-[var(--color-elevated-surface)] border-[var(--color-ocean-crystal)]/40 text-[var(--color-ink-primary)]"
+                                    : "bg-[var(--color-atlantic-black)]/45 border-arctic-silver/10 text-[var(--color-ink-secondary)] hover:text-[var(--color-ink-primary)] hover:border-arctic-silver/20"
                                 }`}
                               >
                                 <div className="flex items-center justify-between gap-2">
-                                  <span className="inline-flex items-center gap-2 text-xs font-medium">
+                                  <span className="inline-flex items-center gap-1.5 text-[11px] font-medium">
                                     <span
-                                      className="w-2 h-2 rounded-full shrink-0"
+                                      className="w-1.5 h-1.5 rounded-full shrink-0"
                                       style={{ backgroundColor: dotColor }}
                                       aria-hidden="true"
                                     />
                                     {cfg.label}
                                   </span>
-                                  <span className="text-[11px] text-[var(--color-muted-silver)]">
+                                  <span className="text-[10px] text-[var(--color-ink-muted)]">
                                     {cfg.shortTag}
                                   </span>
                                 </div>
@@ -743,18 +744,18 @@ export default function CatchmentDigitalTwin3D({
                     </div>
 
                     {/* Sliders */}
-                    <div className="space-y-2.5 pt-2 border-t border-white/8">
+                    <div className="space-y-1.5 pt-1.5 border-t border-arctic-silver/12">
                       <div>
-                        <div className="flex items-center justify-between text-xs mb-1">
+                        <div className="flex items-center justify-between text-[11px] mb-0.5">
                           <label
                             htmlFor="twin-rain-slider"
-                            className="text-[var(--color-muted-silver)]"
+                            className="text-[var(--color-ink-secondary)]"
                           >
                             Scenario Rainfall
                           </label>
                           <span
                             data-testid="twin-rainfall-readout"
-                            className="font-mono font-semibold text-[var(--color-sea-glass)] tabular-nums"
+                            className="font-mono font-semibold text-[var(--color-ocean-crystal)] tabular-nums"
                           >
                             {rainfallMmHr} mm/hr
                           </span>
@@ -769,21 +770,21 @@ export default function CatchmentDigitalTwin3D({
                           onChange={(e) =>
                             setRainfallMmHr(Number(e.target.value))
                           }
-                          className="w-full accent-[var(--color-sea-glass)] cursor-pointer"
+                          className="w-full accent-[var(--color-ocean-crystal)] cursor-pointer"
                         />
                       </div>
 
                       <div>
-                        <div className="flex items-center justify-between text-xs mb-1">
+                        <div className="flex items-center justify-between text-[11px] mb-0.5">
                           <label
                             htmlFor="twin-dry-slider"
-                            className="text-[var(--color-muted-silver)]"
+                            className="text-[var(--color-ink-secondary)]"
                           >
                             Antecedent Dry Days
                           </label>
                           <span
                             data-testid="twin-drydays-readout"
-                            className="font-mono font-semibold text-[var(--color-champagne)] tabular-nums"
+                            className="font-mono font-semibold text-[var(--color-glacial-platinum)] tabular-nums"
                           >
                             {dryDays} days
                           </span>
@@ -796,20 +797,20 @@ export default function CatchmentDigitalTwin3D({
                           step={1}
                           value={dryDays}
                           onChange={(e) => setDryDays(Number(e.target.value))}
-                          className="w-full accent-[var(--color-champagne)] cursor-pointer"
+                          className="w-full accent-[var(--color-glacial-platinum)] cursor-pointer"
                         />
                       </div>
                     </div>
 
                     {/* Layer Toggles */}
-                    <div className="grid grid-cols-2 gap-2 pt-2 border-t border-white/8">
+                    <div className="grid grid-cols-2 gap-1.5 pt-2 border-t border-arctic-silver/12">
                       <label
                         htmlFor="twin-flow-toggle"
-                        className="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg bg-[var(--color-obsidian)]/60 border border-white/6 text-xs text-[var(--color-soft-ivory)] cursor-pointer"
+                        className="flex items-center justify-between gap-1.5 px-2 py-1.5 rounded-lg bg-[var(--color-atlantic-black)]/55 border border-arctic-silver/10 text-[11px] text-[var(--color-ink-primary)] cursor-pointer"
                       >
-                        <span className="inline-flex items-center gap-1.5">
+                        <span className="inline-flex items-center gap-1">
                           <Waves
-                            className="w-3.5 h-3.5 text-[var(--color-sea-glass)]"
+                            className="w-3 h-3 text-[var(--color-ocean-crystal)]"
                             aria-hidden="true"
                           />
                           <span>Flow</span>
@@ -821,17 +822,17 @@ export default function CatchmentDigitalTwin3D({
                           aria-checked={flowEnabled}
                           checked={flowEnabled}
                           onChange={(e) => setFlowEnabled(e.target.checked)}
-                          className="w-3.5 h-3.5 accent-[var(--color-sea-glass)] cursor-pointer"
+                          className="w-3.5 h-3.5 accent-[var(--color-ocean-crystal)] cursor-pointer"
                         />
                       </label>
 
                       <label
                         htmlFor="twin-risk-toggle"
-                        className="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg bg-[var(--color-obsidian)]/60 border border-white/6 text-xs text-[var(--color-soft-ivory)] cursor-pointer"
+                        className="flex items-center justify-between gap-1.5 px-2 py-1.5 rounded-lg bg-[var(--color-atlantic-black)]/55 border border-arctic-silver/10 text-[11px] text-[var(--color-ink-primary)] cursor-pointer"
                       >
-                        <span className="inline-flex items-center gap-1.5">
+                        <span className="inline-flex items-center gap-1">
                           <Layers
-                            className="w-3.5 h-3.5 text-[var(--color-risk-moderate)]"
+                            className="w-3 h-3 text-[var(--color-risk-moderate)]"
                             aria-hidden="true"
                           />
                           <span>Risk</span>
@@ -840,8 +841,8 @@ export default function CatchmentDigitalTwin3D({
                           id="twin-risk-toggle"
                           type="checkbox"
                           role="switch"
-                          aria-checked={visualLayer === "risk"}
-                          checked={visualLayer === "risk"}
+                          aria-checked={riskLayerEnabled}
+                          checked={riskLayerEnabled}
                           onChange={(e) => {
                             setRiskLayerEnabled(e.target.checked);
                             setVisualLayer(
@@ -856,13 +857,13 @@ export default function CatchmentDigitalTwin3D({
                     {/* Simulated Scenario Provenance */}
                     <div
                       data-testid="simulated-scenario-notice"
-                      className={`rounded-xl px-3 py-2 text-[11px] leading-snug border ${
+                      className={`rounded-xl px-2.5 py-1.5 text-[11px] leading-snug border ${
                         operatingMode === "unexpected"
-                          ? "bg-[var(--color-risk-critical)]/10 border-[var(--color-risk-critical)]/30 text-[var(--color-soft-ivory)]"
-                          : "bg-[var(--color-obsidian)]/70 border-white/6 text-[var(--color-muted-silver)]"
+                          ? "bg-[var(--color-risk-critical)]/10 border-[var(--color-risk-critical)]/30 text-[var(--color-ink-primary)]"
+                          : "bg-[var(--color-atlantic-black)]/65 border-arctic-silver/10 text-[var(--color-ink-secondary)]"
                       }`}
                     >
-                      <p className="font-medium text-[var(--color-soft-ivory)] flex items-center gap-1.5">
+                      <p className="font-medium text-[var(--color-ink-primary)] flex items-center gap-1.5">
                         {operatingMode === "unexpected" ? (
                           <ShieldAlert
                             className="w-3.5 h-3.5 text-[var(--color-risk-critical)] shrink-0"
@@ -870,13 +871,13 @@ export default function CatchmentDigitalTwin3D({
                           />
                         ) : (
                           <Activity
-                            className="w-3.5 h-3.5 text-[var(--color-sea-glass)] shrink-0"
+                            className="w-3.5 h-3.5 text-[var(--color-ocean-crystal)] shrink-0"
                             aria-hidden="true"
                           />
                         )}
                         <span className="truncate">{scenarioStatusText}</span>
                       </p>
-                      <p className="mt-1 text-[11px] opacity-90">
+                      <p className="mt-0.5 text-[10px] opacity-85 line-clamp-2">
                         {modeCfg.operationalDirective}
                       </p>
                     </div>
@@ -892,10 +893,10 @@ export default function CatchmentDigitalTwin3D({
                   data-testid="guided-story-card"
                   role="region"
                   aria-label={`Guided sequence step ${currentStory.stepNumber} of ${GUIDED_STORY_STEPS.length}`}
-                  className="pointer-events-auto w-full max-w-lg rounded-2xl bg-[var(--color-midnight-teal)]/92 border border-[var(--color-champagne)]/30 backdrop-blur-xl px-4 py-3 shadow-2xl space-y-2"
+                  className="pointer-events-auto w-full max-w-lg rounded-2xl bg-[var(--color-midnight-navy)]/88 border border-[var(--color-ocean-crystal)]/30 backdrop-blur-2xl px-4 py-3 shadow-2xl space-y-2"
                 >
                   <div className="flex items-center justify-between gap-2">
-                    <span className="text-[11px] font-medium text-[var(--color-champagne)]">
+                    <span className="text-[11px] font-medium text-[var(--color-ocean-crystal)]">
                       {currentStory.badge} ({currentStory.stepNumber} /{" "}
                       {GUIDED_STORY_STEPS.length})
                     </span>
@@ -903,18 +904,18 @@ export default function CatchmentDigitalTwin3D({
                       type="button"
                       onClick={() => setStoryActive(false)}
                       aria-label="Close guided sequence"
-                      className="text-xs text-[var(--color-muted-silver)] hover:text-[var(--color-soft-ivory)] px-1.5 py-0.5 rounded hover:bg-white/8 cursor-pointer"
+                      className="text-xs text-[var(--color-ink-secondary)] hover:text-[var(--color-ink-primary)] px-1.5 py-0.5 rounded hover:bg-white/8 cursor-pointer"
                     >
                       Close
                     </button>
                   </div>
-                  <h4 className="text-sm font-semibold text-[var(--color-soft-ivory)]">
+                  <h4 className="text-sm font-semibold text-[var(--color-ink-primary)]">
                     {currentStory.title}
                   </h4>
-                  <p className="text-xs text-champagne">
+                  <p className="text-xs text-[var(--color-glacial-platinum)]">
                     Illustrative scenario · not measured field conditions
                   </p>
-                  <p className="text-xs text-[var(--color-muted-silver)] leading-relaxed">
+                  <p className="text-xs text-[var(--color-ink-secondary)] leading-relaxed">
                     {currentStory.description}
                   </p>
                   <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
@@ -935,7 +936,7 @@ export default function CatchmentDigitalTwin3D({
                         type="button"
                         disabled={storyIndex === 0}
                         onClick={() => applyGuidedStep(storyIndex - 1)}
-                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-white/12 text-xs text-[var(--color-soft-ivory)] disabled:opacity-40 hover:bg-[var(--color-elevated-slate)] cursor-pointer"
+                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-arctic-silver/15 text-xs text-[var(--color-ink-primary)] disabled:opacity-40 hover:bg-[var(--color-elevated-surface)] cursor-pointer"
                       >
                         <ArrowLeft className="w-3 h-3" aria-hidden="true" />{" "}
                         Back
@@ -944,7 +945,7 @@ export default function CatchmentDigitalTwin3D({
                         <button
                           type="button"
                           onClick={() => applyGuidedStep(storyIndex + 1)}
-                          className="inline-flex items-center gap-1 px-3 py-1 rounded-lg bg-[var(--color-sea-glass)] text-[var(--color-obsidian)] text-xs font-semibold hover:bg-[#7ADBC9] cursor-pointer"
+                          className="btn-primary text-xs px-3 py-1 min-h-[30px]"
                         >
                           Next Step{" "}
                           <ArrowRight className="w-3 h-3" aria-hidden="true" />
@@ -953,7 +954,7 @@ export default function CatchmentDigitalTwin3D({
                         <button
                           type="button"
                           onClick={() => setStoryActive(false)}
-                          className="inline-flex items-center gap-1 px-3 py-1 rounded-lg bg-[var(--color-champagne)] text-[var(--color-obsidian)] text-xs font-semibold cursor-pointer"
+                          className="btn-primary text-xs px-3 py-1 min-h-[30px]"
                         >
                           Finish Walkthrough
                         </button>
@@ -963,7 +964,7 @@ export default function CatchmentDigitalTwin3D({
                       <Link
                         prefetch={false}
                         href={currentStory.ctaHref}
-                        className="inline-flex items-center gap-1 px-3 py-1 rounded-lg bg-[var(--color-elevated-slate)] border border-[var(--color-sea-glass)]/40 text-xs font-medium text-[var(--color-sea-glass)] hover:text-[var(--color-soft-ivory)]"
+                        className="inline-flex items-center gap-1 px-3 py-1 rounded-lg bg-[var(--color-elevated-surface)] border border-[var(--color-ocean-crystal)]/35 text-xs font-medium text-[var(--color-ocean-crystal)] hover:text-[var(--color-ink-primary)]"
                       >
                         <span>{currentStory.ctaLabel}</span>
                         <ArrowRight className="w-3 h-3" aria-hidden="true" />
@@ -979,13 +980,13 @@ export default function CatchmentDigitalTwin3D({
               <aside
                 data-testid="station-inspector-panel"
                 aria-label={`Inspection details for ${selectedNode.name}`}
-                className="pointer-events-auto lg:w-[336px] shrink-0 self-stretch max-h-full flex flex-col animate-[fadeIn_180ms_ease-out]"
+                className="pointer-events-auto lg:w-[316px] shrink-0 self-stretch max-h-full flex flex-col animate-[fadeIn_180ms_ease-out]"
               >
-                <div className="rounded-2xl bg-[var(--color-midnight-teal)]/92 border border-white/12 backdrop-blur-xl shadow-2xl overflow-hidden flex flex-col max-h-full">
-                  <div className="px-4 py-3 border-b border-white/10 flex items-start justify-between gap-3 shrink-0">
+                <div className="rounded-2xl bg-[var(--color-midnight-navy)]/88 border border-arctic-silver/18 backdrop-blur-2xl shadow-2xl overflow-hidden flex flex-col max-h-full">
+                  <div className="px-4 py-3 border-b border-arctic-silver/12 flex items-start justify-between gap-3 shrink-0">
                     <div className="min-w-0">
                       <div className="flex items-center gap-2 flex-wrap">
-                        <span className="font-mono text-xs font-semibold text-[var(--color-sea-glass)]">
+                        <span className="font-mono text-xs font-semibold text-[var(--color-ocean-crystal)]">
                           {selectedNode.locationId}
                         </span>
                         <span
@@ -1015,10 +1016,10 @@ export default function CatchmentDigitalTwin3D({
                               : "Confluence Node"}
                         </span>
                       </div>
-                      <h3 className="text-base font-semibold text-[var(--color-soft-ivory)] mt-1 leading-tight">
+                      <h3 className="text-base font-semibold text-[var(--color-ink-primary)] mt-1 leading-tight">
                         {selectedNode.name}
                       </h3>
-                      <p className="text-xs text-[var(--color-muted-silver)] mt-0.5">
+                      <p className="text-xs text-[var(--color-ink-secondary)] mt-0.5">
                         {selectedNode.subcatchmentTag}
                       </p>
                     </div>
@@ -1027,7 +1028,7 @@ export default function CatchmentDigitalTwin3D({
                       type="button"
                       onClick={() => handleSelectStation(null)}
                       aria-label="Close station details"
-                      className="p-1.5 rounded-lg text-[var(--color-muted-silver)] hover:text-[var(--color-soft-ivory)] hover:bg-[var(--color-elevated-slate)] transition-colors cursor-pointer shrink-0 min-h-[32px] min-w-[32px] flex items-center justify-center"
+                      className="p-1.5 rounded-lg text-[var(--color-ink-secondary)] hover:text-[var(--color-ink-primary)] hover:bg-[var(--color-elevated-surface)] transition-colors cursor-pointer shrink-0 min-h-[32px] min-w-[32px] flex items-center justify-center"
                     >
                       <X className="w-4 h-4" aria-hidden="true" />
                     </button>
@@ -1036,14 +1037,14 @@ export default function CatchmentDigitalTwin3D({
                   {/* Scrollable Middle */}
                   <div className="p-3 space-y-2.5 overflow-y-auto flex-1 min-h-0 text-xs">
                     {/* Explicit Recorded vs Forecast vs Simulated Provenance Bar */}
-                    <div className="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-xl bg-[var(--color-obsidian)]/75 border border-white/8 text-[11px]">
-                      <span className="text-[var(--color-muted-silver)]">
+                    <div className="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-xl bg-[var(--color-atlantic-black)]/75 border border-arctic-silver/10 text-[11px]">
+                      <span className="text-[var(--color-ink-secondary)]">
                         Recorded Obs:{" "}
-                        <strong className="text-[var(--color-soft-ivory)] font-medium">
+                        <strong className="text-[var(--color-ink-primary)] font-medium">
                           {selectedNode.latestInspectionAgo}
                         </strong>
                       </span>
-                      <span className="text-[var(--color-champagne)] font-medium">
+                      <span className="text-[var(--color-glacial-platinum)] font-medium">
                         {operatingMode === "forecast"
                           ? "Simulated Forecast"
                           : operatingMode === "unexpected"
@@ -1053,23 +1054,23 @@ export default function CatchmentDigitalTwin3D({
                     </div>
 
                     {selectedNode.isMonitored ? (
-                      <div className="rounded-xl bg-[var(--color-elevated-slate)]/55 border border-white/10 px-3 py-2.5 space-y-1.5">
+                      <div className="rounded-xl bg-[var(--color-elevated-surface)]/55 border border-arctic-silver/12 px-3 py-2.5 space-y-1.5">
                         <div className="flex items-baseline justify-between gap-2">
-                          <span className="text-[var(--color-muted-silver)] font-medium">
+                          <span className="text-[var(--color-ink-secondary)] font-medium">
                             Illustrative Risk Score
                           </span>
                           <span
                             data-testid="inspector-risk-score"
-                            className="text-xl font-semibold font-mono tabular-nums text-[var(--color-soft-ivory)]"
+                            className="text-xl font-semibold font-mono tabular-nums text-[var(--color-ink-primary)]"
                           >
                             {selectedRisk.totalScore.toFixed(1)}
-                            <span className="text-xs text-[var(--color-muted-silver)] font-normal">
+                            <span className="text-xs text-[var(--color-ink-secondary)] font-normal">
                               {" "}
                               / 100
                             </span>
                           </span>
                         </div>
-                        <div className="h-1.5 rounded-full bg-[var(--color-obsidian)] overflow-hidden">
+                        <div className="h-1.5 rounded-full bg-[var(--color-atlantic-black)] overflow-hidden">
                           <div
                             className="h-full rounded-full transition-all duration-300"
                             style={{
@@ -1080,50 +1081,50 @@ export default function CatchmentDigitalTwin3D({
                             }}
                           />
                         </div>
-                        <p className="text-[11px] text-[var(--color-muted-silver)]">
+                        <p className="text-[11px] text-[var(--color-ink-secondary)]">
                           Weighted index under {scenarioStatusText}. Not a
                           physical flood probability.
                         </p>
                       </div>
                     ) : (
-                      <div className="rounded-xl bg-[var(--color-elevated-slate)]/55 border border-[var(--color-champagne)]/25 p-3 space-y-1">
-                        <p className="text-xs font-medium text-[var(--color-champagne)]">
+                      <div className="rounded-xl bg-[var(--color-elevated-surface)]/55 border border-[var(--color-ocean-crystal)]/25 p-3 space-y-1">
+                        <p className="text-xs font-medium text-[var(--color-ocean-crystal)]">
                           {selectedNode.isOutfall
                             ? "Receiving Water / Outfall Interface"
                             : "Supporting Hydraulic Node"}
                         </p>
-                        <p className="text-[var(--color-muted-silver)] leading-relaxed">
+                        <p className="text-[var(--color-ink-secondary)] leading-relaxed">
                           {selectedNode.inspectionSummary}
                         </p>
-                        <p className="text-[11px] text-[var(--color-champagne)]/90 pt-1">
+                        <p className="text-[11px] text-[var(--color-glacial-platinum)]/90 pt-1">
                           Illustrative hydrology visualization — not a measured
                           physical discharge simulation.
                         </p>
                       </div>
                     )}
 
-                    <div className="rounded-xl bg-[var(--color-obsidian)]/65 border border-white/8 px-3 py-2 space-y-1">
+                    <div className="rounded-xl bg-[var(--color-atlantic-black)]/65 border border-arctic-silver/10 px-3 py-2 space-y-1">
                       <div className="flex items-center justify-between text-[11px]">
-                        <span className="text-[var(--color-muted-silver)]">
+                        <span className="text-[var(--color-ink-secondary)]">
                           Latest Inspection
                         </span>
-                        <span className="text-[var(--color-sea-glass)] font-medium">
+                        <span className="text-[var(--color-ocean-crystal)] font-medium">
                           {selectedNode.latestInspectionStatus}
                         </span>
                       </div>
-                      <p className="text-[11px] text-[var(--color-soft-ivory)]/90 leading-relaxed">
+                      <p className="text-[11px] text-[var(--color-ink-primary)]/90 leading-relaxed">
                         {selectedNode.inspectionSummary}
                       </p>
-                      <p className="text-[11px] text-[var(--color-muted-silver)] pt-1 border-t border-white/8">
+                      <p className="text-[11px] text-[var(--color-ink-secondary)] pt-1 border-t border-arctic-silver/10">
                         Land Use:{" "}
-                        <span className="text-[var(--color-soft-ivory)]">
+                        <span className="text-[var(--color-ink-primary)]">
                           {selectedNode.landUseLabel}
                         </span>
                       </p>
                     </div>
 
                     {selectedRisk.missingWarnings.length > 0 && (
-                      <div className="rounded-xl bg-[var(--color-risk-moderate)]/10 border border-[var(--color-risk-moderate)]/30 px-3 py-2 text-[11px] text-[var(--color-soft-ivory)]">
+                      <div className="rounded-xl bg-[var(--color-risk-moderate)]/10 border border-[var(--color-risk-moderate)]/30 px-3 py-2 text-[11px] text-[var(--color-ink-primary)]">
                         <p className="font-medium text-[var(--color-risk-moderate)] flex items-center gap-1.5">
                           <AlertTriangle
                             className="w-3.5 h-3.5 shrink-0"
@@ -1131,7 +1132,7 @@ export default function CatchmentDigitalTwin3D({
                           />
                           Partial Observation Notice
                         </p>
-                        <p className="text-[var(--color-muted-silver)] mt-0.5 leading-snug">
+                        <p className="text-[var(--color-ink-secondary)] mt-0.5 leading-snug">
                           {selectedRisk.missingWarnings.join("; ")}. Available
                           weights re-normalized proportionally.
                         </p>
@@ -1140,8 +1141,8 @@ export default function CatchmentDigitalTwin3D({
 
                     {selectedNode.isMonitored && (
                       <div className="space-y-1.5">
-                        <div className="flex items-center justify-between text-[11px] text-[var(--color-muted-silver)]">
-                          <span className="font-medium text-[var(--color-soft-ivory)]">
+                        <div className="flex items-center justify-between text-[11px] text-[var(--color-ink-secondary)]">
+                          <span className="font-medium text-[var(--color-ink-primary)]">
                             Factor Breakdown
                           </span>
                           <span>Points contribution</span>
@@ -1150,16 +1151,16 @@ export default function CatchmentDigitalTwin3D({
                           {selectedRisk.factors.map((f) => (
                             <div key={f.key} className="space-y-0.5">
                               <div className="flex items-center justify-between text-[11px]">
-                                <span className="text-[var(--color-soft-ivory)]">
+                                <span className="text-[var(--color-ink-primary)]">
                                   {f.label}
                                 </span>
-                                <span className="font-mono tabular-nums text-[var(--color-muted-silver)]">
+                                <span className="font-mono tabular-nums text-[var(--color-ink-secondary)]">
                                   {f.status === "missing"
                                     ? "Missing"
                                     : `${f.contributionPoints?.toFixed(1)} pts`}
                                 </span>
                               </div>
-                              <div className="h-1 rounded-full bg-[var(--color-obsidian)] overflow-hidden">
+                              <div className="h-1 rounded-full bg-[var(--color-atlantic-black)] overflow-hidden">
                                 <div
                                   className="h-full rounded-full"
                                   style={{
@@ -1167,7 +1168,7 @@ export default function CatchmentDigitalTwin3D({
                                       f.status === "missing"
                                         ? "0%"
                                         : `${Math.min(100, (f.normalizedValue ?? 0) * 100)}%`,
-                                    backgroundColor: "var(--color-sea-glass)",
+                                    backgroundColor: "var(--color-ocean-crystal)",
                                   }}
                                 />
                               </div>
@@ -1180,15 +1181,15 @@ export default function CatchmentDigitalTwin3D({
                     <div
                       className={`rounded-xl border px-3 py-2 text-[11px] leading-snug ${
                         selectedRisk.safetyLockout
-                          ? "bg-[var(--color-risk-critical)]/10 border-[var(--color-risk-critical)]/30 text-[var(--color-soft-ivory)]"
-                          : "bg-[var(--color-obsidian)]/75 border-white/10 text-[var(--color-muted-silver)]"
+                          ? "bg-[var(--color-risk-critical)]/10 border-[var(--color-risk-critical)]/30 text-[var(--color-ink-primary)]"
+                          : "bg-[var(--color-atlantic-black)]/75 border-arctic-silver/12 text-[var(--color-ink-secondary)]"
                       }`}
                     >
                       <span
                         className={`block font-semibold mb-0.5 ${
                           selectedRisk.safetyLockout
                             ? "text-[var(--color-risk-critical)]"
-                            : "text-[var(--color-champagne)]"
+                            : "text-[var(--color-ocean-crystal)]"
                         }`}
                       >
                         Recommended Safe Operational Action
@@ -1198,11 +1199,11 @@ export default function CatchmentDigitalTwin3D({
                   </div>
 
                   {/* Sticky Action Footer */}
-                  <div className="p-3 border-t border-white/10 bg-[#0B1219]/95 flex flex-col gap-2 shrink-0">
+                  <div className="p-3 border-t border-arctic-silver/12 bg-[var(--color-atlantic-black)]/90 flex flex-col gap-2 shrink-0">
                     <Link
                       prefetch={false}
                       href={selectedNode.isMonitored ? `/daily-monitoring?station=${encodeURIComponent(selectedNode.locationId)}` : "/digital-twin"}
-                      className="w-full min-h-[38px] px-3.5 py-2 rounded-xl bg-[var(--color-sea-glass)] hover:bg-[#7ADBC9] text-[var(--color-obsidian)] text-xs font-semibold transition-colors inline-flex items-center justify-center gap-2"
+                      className="btn-primary w-full text-xs min-h-[38px] py-2"
                     >
                       <span>{selectedNode.isMonitored ? "Open Station Field Logs" : "Open Digital Twin"}</span>
                       <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
@@ -1211,10 +1212,10 @@ export default function CatchmentDigitalTwin3D({
                     <button
                       type="button"
                       onClick={() => openDetailsDialog(selectedNode.id)}
-                      className="w-full min-h-[34px] px-3.5 py-1.5 rounded-xl border border-white/12 bg-[var(--color-midnight-teal)] hover:bg-[var(--color-elevated-slate)] text-xs font-medium text-[var(--color-soft-ivory)] transition-colors cursor-pointer inline-flex items-center justify-center gap-2"
+                      className="btn-secondary w-full text-xs min-h-[34px] py-1.5"
                     >
                       <MapPin
-                        className="w-3.5 h-3.5 text-[var(--color-champagne)]"
+                        className="w-3.5 h-3.5 text-[var(--color-ocean-crystal)]"
                         aria-hidden="true"
                       />
                       <span>View Station Details</span>
@@ -1225,11 +1226,11 @@ export default function CatchmentDigitalTwin3D({
             )}
           </div>
 
-          {/* BAND 3: MINIMAL, NON-CROWDED BOTTOM DOCK + READABLE LEGEND */}
-          <footer className="pointer-events-auto flex flex-col xl:flex-row xl:items-center xl:justify-between gap-2.5 shrink-0">
+          {/* BAND 3: MINIMAL BOTTOM DOCK + READABLE LEGEND */}
+          <footer className="pointer-events-auto flex flex-col xl:flex-row xl:items-center xl:justify-between gap-2 shrink-0">
             <nav
               aria-label="Catchment stations"
-              className="flex flex-wrap items-center gap-1 p-1 rounded-2xl bg-[var(--color-midnight-teal)]/88 border border-white/10 backdrop-blur-xl"
+              className="flex flex-wrap items-center gap-1 p-1 rounded-2xl bg-[var(--color-midnight-navy)]/76 border border-arctic-silver/15 backdrop-blur-2xl"
             >
               {monitoredNodes.map((node) => {
                 const r = nodeRisks.get(node.id);
@@ -1237,7 +1238,7 @@ export default function CatchmentDigitalTwin3D({
                 const dotHex =
                   riskLayerEnabled && r
                     ? getRiskPaletteColor(r.category)
-                    : "var(--color-sea-glass)";
+                    : "var(--color-ocean-crystal)";
                 const shortCode = node.locationId.replace("MUM-", "");
                 return (
                   <button
@@ -1249,10 +1250,10 @@ export default function CatchmentDigitalTwin3D({
                     onClick={() => handleSelectStation(active ? null : node.id)}
                     onMouseEnter={() => setHoveredId(node.id)}
                     onMouseLeave={() => setHoveredId(null)}
-                    className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-xs font-medium transition-colors cursor-pointer min-h-[32px] ${
+                    className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl text-xs font-medium transition-colors cursor-pointer min-h-[30px] ${
                       active
-                        ? "bg-[var(--color-elevated-slate)] text-[var(--color-soft-ivory)] border border-[var(--color-sea-glass)]/45"
-                        : "text-[var(--color-muted-silver)] hover:text-[var(--color-soft-ivory)] hover:bg-white/6 border border-transparent"
+                        ? "bg-[var(--color-elevated-surface)] text-[var(--color-ink-primary)] border border-[var(--color-ocean-crystal)]/45"
+                        : "text-[var(--color-ink-secondary)] hover:text-[var(--color-ink-primary)] hover:bg-white/6 border border-transparent"
                     }`}
                   >
                     <span
@@ -1262,7 +1263,7 @@ export default function CatchmentDigitalTwin3D({
                     />
                     <span className="font-mono text-xs">{shortCode}</span>
                     {r && (
-                      <span className="font-mono text-xs tabular-nums text-[var(--color-soft-ivory)]/90">
+                      <span className="font-mono text-xs tabular-nums text-[var(--color-ink-primary)]/90">
                         {r.totalScore.toFixed(0)}
                       </span>
                     )}
@@ -1271,15 +1272,15 @@ export default function CatchmentDigitalTwin3D({
               })}
 
               <span
-                className="h-4 w-px bg-white/12 mx-0.5 hidden sm:inline-block"
+                className="h-4 w-px bg-arctic-silver/15 mx-0.5 hidden sm:inline-block"
                 aria-hidden="true"
               />
 
               {supportingNodes.map((node) => {
                 const active = selectedId === node.id;
                 const dotHex = node.isOutfall
-                  ? "var(--color-champagne)"
-                  : "var(--color-sea-glass)";
+                  ? "var(--color-glacial-platinum)"
+                  : "var(--color-glacier-blue)";
                 const shortCode = node.locationId.replace("MUM-", "");
                 return (
                   <button
@@ -1300,10 +1301,10 @@ export default function CatchmentDigitalTwin3D({
                     }}
                     onMouseEnter={() => setHoveredId(node.id)}
                     onMouseLeave={() => setHoveredId(null)}
-                    className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-xs font-mono transition-colors cursor-pointer min-h-[32px] ${
+                    className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl text-xs font-mono transition-colors cursor-pointer min-h-[30px] ${
                       active
-                        ? "bg-[var(--color-elevated-slate)] text-[var(--color-soft-ivory)] border border-[var(--color-champagne)]/45"
-                        : "text-[var(--color-muted-silver)] hover:text-[var(--color-soft-ivory)] hover:bg-white/6 border border-transparent"
+                        ? "bg-[var(--color-elevated-surface)] text-[var(--color-ink-primary)] border border-[var(--color-ocean-crystal)]/45"
+                        : "text-[var(--color-ink-secondary)] hover:text-[var(--color-ink-primary)] hover:bg-white/6 border border-transparent"
                     }`}
                   >
                     <span
@@ -1318,10 +1319,10 @@ export default function CatchmentDigitalTwin3D({
             </nav>
 
             {/* Minimal, Readable Risk Legend & Selected Station Summary */}
-            <div className="flex flex-wrap items-center gap-x-3.5 gap-y-1.5 px-3.5 py-2 rounded-2xl bg-[var(--color-midnight-teal)]/88 border border-white/10 backdrop-blur-xl text-xs text-[var(--color-muted-silver)]">
+            <div className="flex flex-wrap items-center gap-x-3.5 gap-y-1.5 px-3.5 py-1.5 rounded-2xl bg-[var(--color-midnight-navy)]/76 border border-arctic-silver/15 backdrop-blur-2xl text-xs text-[var(--color-ink-secondary)]">
               <span className="inline-flex items-center gap-1.5">
                 <span
-                  className="w-2 h-2 rounded-full bg-[var(--color-sea-glass)]"
+                  className="w-2 h-2 rounded-full bg-[var(--color-risk-low)]"
                   aria-hidden="true"
                 />{" "}
                 Low
@@ -1347,10 +1348,10 @@ export default function CatchmentDigitalTwin3D({
                 />{" "}
                 Critical
               </span>
-              <span className="text-white/20 hidden sm:inline">|</span>
-              <span className="text-[var(--color-soft-ivory)] inline-flex items-center gap-1.5 font-medium">
+              <span className="text-arctic-silver/25 hidden sm:inline">|</span>
+              <span className="text-[var(--color-ink-primary)] inline-flex items-center gap-1.5 font-medium">
                 <Eye
-                  className="w-3.5 h-3.5 text-[var(--color-sea-glass)]"
+                  className="w-3.5 h-3.5 text-[var(--color-ocean-crystal)]"
                   aria-hidden="true"
                 />
                 {selectedNode
@@ -1359,7 +1360,7 @@ export default function CatchmentDigitalTwin3D({
                         ? ` · ${selectedRisk.totalScore.toFixed(1)}`
                         : ""
                     }`
-                  : sceneReady
+                  : (sceneReady || !liveScene)
                     ? "Orbit · Zoom · Select"
                     : "Initializing scene…"}
               </span>
@@ -1375,22 +1376,22 @@ export default function CatchmentDigitalTwin3D({
             if (e.target === detailDialogRef.current)
               detailDialogRef.current.close();
           }}
-          className="rounded-2xl border border-white/15 bg-[var(--color-midnight-teal)] text-[var(--color-soft-ivory)] shadow-2xl max-w-xl w-[92vw] p-0"
+          className="rounded-2xl border border-arctic-silver/20 bg-[var(--color-midnight-navy)] text-[var(--color-ink-primary)] shadow-2xl max-w-xl w-[92vw] p-0"
         >
           {detailNode && detailRisk && (
             <div className="p-6 space-y-5">
-              <div className="flex items-start justify-between gap-4 border-b border-white/10 pb-4">
+              <div className="flex items-start justify-between gap-4 border-b border-arctic-silver/15 pb-4">
                 <div>
-                  <span className="font-mono text-xs text-[var(--color-sea-glass)]">
+                  <span className="font-mono text-xs text-[var(--color-ocean-crystal)]">
                     {detailNode.locationId}
                   </span>
                   <h2
                     id="station-detail-dialog-title"
-                    className="text-xl font-semibold text-[var(--color-soft-ivory)] mt-1"
+                    className="text-xl font-display font-semibold text-[var(--color-ink-primary)] mt-1"
                   >
                     {detailNode.name}
                   </h2>
-                  <p className="text-xs text-[var(--color-muted-silver)] mt-0.5">
+                  <p className="text-xs text-[var(--color-ink-secondary)] mt-0.5">
                     {detailNode.subcatchmentTag} ·{" "}
                     {detailNode.drainageTypeLabel}
                   </p>
@@ -1399,45 +1400,45 @@ export default function CatchmentDigitalTwin3D({
                   type="button"
                   onClick={() => detailDialogRef.current?.close()}
                   aria-label="Close station details dialog"
-                  className="p-2 rounded-lg text-[var(--color-muted-silver)] hover:text-[var(--color-soft-ivory)] hover:bg-[var(--color-elevated-slate)] cursor-pointer"
+                  className="p-2 rounded-lg text-[var(--color-ink-secondary)] hover:text-[var(--color-ink-primary)] hover:bg-[var(--color-elevated-surface)] cursor-pointer"
                 >
                   <X className="w-4 h-4" aria-hidden="true" />
                 </button>
               </div>
 
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
-                <div className="rounded-xl bg-[var(--color-obsidian)] border border-white/10 p-3">
-                  <span className="block text-[11px] text-[var(--color-muted-silver)]">
+                <div className="rounded-xl bg-[var(--color-atlantic-black)] border border-arctic-silver/15 p-3">
+                  <span className="block text-[11px] text-[var(--color-ink-secondary)]">
                     Channel Profile
                   </span>
-                  <span className="font-mono text-sm font-semibold text-[var(--color-soft-ivory)] mt-1 block">
+                  <span className="font-mono text-sm font-semibold text-[var(--color-ink-primary)] mt-1 block">
                     {detailNode.drainageWidthM.toFixed(1)}m ×{" "}
                     {detailNode.drainageDepthM.toFixed(1)}m
                   </span>
                 </div>
-                <div className="rounded-xl bg-[var(--color-obsidian)] border border-white/10 p-3">
-                  <span className="block text-[11px] text-[var(--color-muted-silver)]">
+                <div className="rounded-xl bg-[var(--color-atlantic-black)] border border-arctic-silver/15 p-3">
+                  <span className="block text-[11px] text-[var(--color-ink-secondary)]">
                     Catchment Area
                   </span>
-                  <span className="font-mono text-sm font-semibold text-[var(--color-soft-ivory)] mt-1 block">
+                  <span className="font-mono text-sm font-semibold text-[var(--color-ink-primary)] mt-1 block">
                     {detailNode.catchmentAreaKm2.toFixed(2)} km²
                   </span>
                 </div>
-                <div className="rounded-xl bg-[var(--color-obsidian)] border border-white/10 p-3">
-                  <span className="block text-[11px] text-[var(--color-muted-silver)]">
+                <div className="rounded-xl bg-[var(--color-atlantic-black)] border border-arctic-silver/15 p-3">
+                  <span className="block text-[11px] text-[var(--color-ink-secondary)]">
                     Crew Travel
                   </span>
-                  <span className="font-mono text-sm font-semibold text-[var(--color-soft-ivory)] mt-1 block">
+                  <span className="font-mono text-sm font-semibold text-[var(--color-ink-primary)] mt-1 block">
                     {detailNode.travelTimeMin > 0
                       ? `${detailNode.travelTimeMin} min`
                       : "Coastal outlet"}
                   </span>
                 </div>
-                <div className="rounded-xl bg-[var(--color-obsidian)] border border-white/10 p-3">
-                  <span className="block text-[11px] text-[var(--color-muted-silver)]">
+                <div className="rounded-xl bg-[var(--color-atlantic-black)] border border-arctic-silver/15 p-3">
+                  <span className="block text-[11px] text-[var(--color-ink-secondary)]">
                     Recorded Plastic
                   </span>
-                  <span className="font-mono text-sm font-semibold text-[var(--color-champagne)] mt-1 block">
+                  <span className="font-mono text-sm font-semibold text-[var(--color-ocean-crystal)] mt-1 block">
                     {detailNode.latestWeightKg !== null
                       ? `${detailNode.latestWeightKg.toFixed(1)} kg`
                       : "Unmeasured"}
@@ -1447,12 +1448,12 @@ export default function CatchmentDigitalTwin3D({
 
               {detailNode.isMonitored && (
                 <div className="space-y-2">
-                  <h3 className="text-xs font-semibold text-[var(--color-muted-silver)]">
+                  <h3 className="text-xs font-semibold text-[var(--color-ink-secondary)]">
                     Transparent Weighted Scoring Audit ({scenarioStatusText})
                   </h3>
-                  <div className="rounded-xl border border-white/10 overflow-hidden">
+                  <div className="rounded-xl border border-arctic-silver/15 overflow-hidden">
                     <table className="w-full text-xs text-left">
-                      <thead className="bg-[var(--color-obsidian)] text-[var(--color-muted-silver)]">
+                      <thead className="bg-[var(--color-atlantic-black)] text-[var(--color-ink-secondary)]">
                         <tr>
                           <th scope="col" className="px-3 py-2">
                             Factor
@@ -1465,16 +1466,16 @@ export default function CatchmentDigitalTwin3D({
                           </th>
                         </tr>
                       </thead>
-                      <tbody className="divide-y divide-white/8">
+                      <tbody className="divide-y divide-arctic-silver/10">
                         {detailRisk.factors.map((f) => (
                           <tr key={f.key}>
-                            <td className="px-3 py-2 font-medium text-[var(--color-soft-ivory)]">
+                            <td className="px-3 py-2 font-medium text-[var(--color-ink-primary)]">
                               {f.label}
                             </td>
-                            <td className="px-3 py-2 text-[var(--color-muted-silver)]">
+                            <td className="px-3 py-2 text-[var(--color-ink-secondary)]">
                               {f.detail}
                             </td>
-                            <td className="px-3 py-2 text-right font-mono tabular-nums text-[var(--color-sea-glass)]">
+                            <td className="px-3 py-2 text-right font-mono tabular-nums text-[var(--color-ocean-crystal)]">
                               {f.contributionPoints !== null
                                 ? `${f.contributionPoints.toFixed(1)} pts`
                                 : "Re-weighted"}
@@ -1487,8 +1488,8 @@ export default function CatchmentDigitalTwin3D({
                 </div>
               )}
 
-              <div className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-white/10">
-                <span className="text-xs text-[var(--color-muted-silver)]">
+              <div className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-arctic-silver/15">
+                <span className="text-xs text-[var(--color-ink-secondary)]">
                   Conceptual network · Simulated illustrative scenario
                 </span>
                 <div className="flex items-center gap-2">
@@ -1496,7 +1497,7 @@ export default function CatchmentDigitalTwin3D({
                     prefetch={false}
                     href={detailNode.isMonitored ? `/daily-monitoring?station=${encodeURIComponent(detailNode.locationId)}` : "/daily-monitoring"}
                     onClick={() => detailDialogRef.current?.close()}
-                    className="px-3.5 py-2 rounded-xl border border-white/15 text-xs font-medium text-[var(--color-soft-ivory)] hover:bg-[var(--color-elevated-slate)]"
+                    className="btn-secondary text-xs min-h-[36px] px-3.5 py-2"
                   >
                     Open Field Logs
                   </Link>
@@ -1504,7 +1505,7 @@ export default function CatchmentDigitalTwin3D({
                     prefetch={false}
                     href="/digital-twin"
                     onClick={() => detailDialogRef.current?.close()}
-                    className="px-4 py-2 rounded-xl bg-[var(--color-sea-glass)] text-[var(--color-obsidian)] text-xs font-semibold hover:bg-[#7ADBC9]"
+                    className="btn-primary text-xs min-h-[36px] px-4 py-2"
                   >
                     Open Station in Digital Twin
                   </Link>
