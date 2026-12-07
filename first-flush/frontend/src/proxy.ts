@@ -23,10 +23,13 @@ const AUTH_REDIRECT_PUBLIC_ROUTES = new Set([
 ]);
 
 function getJwtSecret(): Uint8Array {
-  const secret =
+  const raw = (
     process.env.BACKEND_JWT_SECRET ||
-    "first-flush-local-dev-secret-key-change-in-production-2026";
-  return new TextEncoder().encode(secret);
+    "first-flush-local-dev-secret-key-change-in-production-2026"
+  )
+    .trim()
+    .replace(/^["']|["']$/g, "");
+  return new TextEncoder().encode(raw);
 }
 
 async function hasValidSession(token: string | undefined): Promise<boolean> {

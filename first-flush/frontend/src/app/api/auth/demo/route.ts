@@ -1,11 +1,13 @@
 import { NextRequest, NextResponse } from "next/server";
+import { applySessionCookie, describeBackendError, fetchBackend } from "@/lib/server-backend";
 
-const BACKEND_URL = process.env.BACKEND_URL || "http://127.0.0.1:8000";
+export const dynamic = "force-dynamic";
+export const maxDuration = 60;
 
 export async function POST(req: NextRequest) {
   try {
     const body = await req.json().catch(() => ({ role: "admin" }));
-    const backendRes = await fetch(`${BACKEND_URL}/api/demo/start`, {
+    const backendRes = await fetchBackend("/api/demo/start", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
@@ -14,23 +16,17 @@ export async function POST(req: NextRequest) {
       }),
     });
 
-    const data = await backendRes.json().catch(() => ({ detail: "Demo provisioning error" }));
+    const data = await backendRes.json().catch(() => ({ detail: `Demo provisioning error (${backendRes.status})` }));
     if (!backendRes.ok) {
       return NextResponse.json(data, { status: backendRes.status });
     }
 
     const res = NextResponse.json({ user: data.user }, { status: 200 });
-    res.cookies.set("ff_session", data.access_token, {
-      httpOnly: true,
-      sameSite: "lax",
-      secure: req.nextUrl.protocol === "https:",
-      path: "/",
-      maxAge: 60 * 60 * 24,
-    });
+    applySessionCookie(res, req, data.access_token);
     return res;
-  } catch {
+  } catch (err) {
     return NextResponse.json(
-      { detail: "Unable to reach isolated demonstration backend." },
+      { detail: describeBackendError("isolated demonstration backend", err) },
       { status: 502 }
     );
   }

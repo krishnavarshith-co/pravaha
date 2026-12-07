@@ -1,6 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
+import { applySessionCookie, describeBackendError, fetchBackend } from "@/lib/server-backend";
 
-const BACKEND_URL = process.env.BACKEND_URL || "http://127.0.0.1:8000";
+export const dynamic = "force-dynamic";
+export const maxDuration = 60;
 
 export async function POST(req: NextRequest) {
   const token = req.cookies.get("ff_session")?.value;
@@ -10,7 +12,7 @@ export async function POST(req: NextRequest) {
 
   try {
     const body = await req.json();
-    const backendRes = await fetch(`${BACKEND_URL}/api/demo/role`, {
+    const backendRes = await fetchBackend("/api/demo/role", {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
@@ -19,23 +21,17 @@ export async function POST(req: NextRequest) {
       body: JSON.stringify({ role: body.role }),
     });
 
-    const data = await backendRes.json().catch(() => ({ detail: "Role switch failed" }));
+    const data = await backendRes.json().catch(() => ({ detail: `Role switch failed (${backendRes.status})` }));
     if (!backendRes.ok) {
       return NextResponse.json(data, { status: backendRes.status });
     }
 
     const res = NextResponse.json({ user: data.user }, { status: 200 });
-    res.cookies.set("ff_session", data.access_token, {
-      httpOnly: true,
-      sameSite: "lax",
-      secure: req.nextUrl.protocol === "https:",
-      path: "/",
-      maxAge: 60 * 60 * 24,
-    });
+    applySessionCookie(res, req, data.access_token);
     return res;
-  } catch {
+  } catch (err) {
     return NextResponse.json(
-      { detail: "Unable to switch demonstration role." },
+      { detail: describeBackendError("demonstration backend", err) },
       { status: 502 }
     );
   }

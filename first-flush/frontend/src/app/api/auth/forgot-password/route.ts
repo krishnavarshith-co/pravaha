@@ -1,18 +1,23 @@
 import { NextRequest, NextResponse } from "next/server";
+import { describeBackendError, fetchBackend } from "@/lib/server-backend";
 
-const BACKEND_URL = process.env.BACKEND_URL || "http://127.0.0.1:8000";
+export const dynamic = "force-dynamic";
+export const maxDuration = 60;
 
 export async function POST(req: NextRequest) {
   try {
     const body = await req.json();
-    const backendRes = await fetch(`${BACKEND_URL}/api/auth/forgot-password`, {
+    const backendRes = await fetchBackend("/api/auth/forgot-password", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(body),
     });
-    const data = await backendRes.json();
+    const data = await backendRes.json().catch(() => ({ detail: `Service error (${backendRes.status})` }));
     return NextResponse.json(data, { status: backendRes.status });
-  } catch {
-    return NextResponse.json({ detail: "Service unavailable" }, { status: 502 });
+  } catch (err) {
+    return NextResponse.json(
+      { detail: describeBackendError("authentication service", err) },
+      { status: 502 }
+    );
   }
 }

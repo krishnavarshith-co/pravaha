@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useId, useState } from "react";
+import React, { useEffect, useId, useState } from "react";
 import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -102,6 +102,10 @@ export default function SignInPage() {
   const [demoStepIndex, setDemoStepIndex] = useState(0);
   const [demoLabel, setDemoLabel] = useState("Entering PRAVAHA Workspace");
   const [demoStatusNote, setDemoStatusNote] = useState("");
+
+  useEffect(() => {
+    fetch("/api/backend/health", { cache: "no-store" }).catch(() => {});
+  }, []);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();

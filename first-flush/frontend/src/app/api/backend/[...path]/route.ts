@@ -1,6 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
+import { describeBackendError, fetchBackend } from "@/lib/server-backend";
 
-const BACKEND_URL = process.env.BACKEND_URL || "http://127.0.0.1:8000";
+export const dynamic = "force-dynamic";
+export const maxDuration = 60;
 
 async function handleProxy(
   req: NextRequest,
@@ -9,10 +11,8 @@ async function handleProxy(
   const { path } = await ctx.params;
   const token = req.cookies.get("ff_session")?.value;
 
-  const targetUrl = new URL(`${BACKEND_URL}/api/${path.join("/")}`);
-  req.nextUrl.searchParams.forEach((value, key) => {
-    targetUrl.searchParams.append(key, value);
-  });
+  const query = req.nextUrl.searchParams.toString();
+  const targetPath = `/api/${path.join("/")}${query ? `?${query}` : ""}`;
 
   const headers = new Headers();
   if (token) {
@@ -32,11 +32,10 @@ async function handleProxy(
   }
 
   try {
-    const backendRes = await fetch(targetUrl.toString(), {
+    const backendRes = await fetchBackend(targetPath, {
       method: req.method,
       headers,
       body,
-      cache: "no-store",
     });
 
     const responseBuffer = await backendRes.arrayBuffer();
@@ -52,9 +51,9 @@ async function handleProxy(
       res.cookies.delete("ff_session");
     }
     return res;
-  } catch {
+  } catch (err) {
     return NextResponse.json(
-      { detail: "Backend API service is unreachable." },
+      { detail: describeBackendError("backend API service", err) },
       { status: 502 }
     );
   }

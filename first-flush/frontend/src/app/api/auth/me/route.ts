@@ -1,6 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
+import { fetchBackend } from "@/lib/server-backend";
 
-const BACKEND_URL = process.env.BACKEND_URL || "http://127.0.0.1:8000";
+export const dynamic = "force-dynamic";
+export const maxDuration = 60;
 
 export async function GET(req: NextRequest) {
   const token = req.cookies.get("ff_session")?.value;
@@ -9,14 +11,15 @@ export async function GET(req: NextRequest) {
   }
 
   try {
-    const backendRes = await fetch(`${BACKEND_URL}/api/auth/me`, {
+    const backendRes = await fetchBackend("/api/auth/me", {
       headers: { Authorization: `Bearer ${token}` },
-      cache: "no-store",
     });
 
     if (!backendRes.ok) {
       const res = NextResponse.json({ authenticated: false, user: null }, { status: 200 });
-      res.cookies.delete("ff_session");
+      if (backendRes.status === 401) {
+        res.cookies.delete("ff_session");
+      }
       return res;
     }
 

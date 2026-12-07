@@ -1,6 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
+import { fetchBackend } from "@/lib/server-backend";
 
-const BACKEND_URL = process.env.BACKEND_URL || "http://127.0.0.1:8000";
+export const dynamic = "force-dynamic";
+export const maxDuration = 60;
 
 export async function GET(
   req: NextRequest,
@@ -11,10 +13,9 @@ export async function GET(
     return new NextResponse("Unauthorized", { status: 401 });
   }
   const { path } = await ctx.params;
-  const targetUrl = `${BACKEND_URL}/uploads/${path.join("/")}`;
 
   try {
-    const backendRes = await fetch(targetUrl, { cache: "no-store" });
+    const backendRes = await fetchBackend(`/uploads/${path.join("/")}`);
     if (!backendRes.ok) {
       return new NextResponse("Not found", { status: backendRes.status });
     }
