@@ -192,7 +192,7 @@ export function PresentationGuide() {
   if (presentationHidden) {
     return (
       <div
-        className="mx-4 md:mx-6 mt-2 flex items-center justify-between gap-3 px-3.5 py-2 rounded-xl presentation-guide-rail text-xs"
+        className="relative z-[500] mx-4 md:mx-6 mt-2 flex items-center justify-between gap-3 px-3.5 py-2 rounded-xl presentation-guide-rail text-xs"
         data-testid="presentation-guide-collapsed"
       >
         <div className="flex items-center gap-2.5 min-w-0">
@@ -238,7 +238,7 @@ export function PresentationGuide() {
   return (
     <section
       aria-label="Guided Presentation Mode"
-      className="mx-4 md:mx-6 mt-3 rounded-2xl p-4 presentation-guide-rail space-y-3"
+      className="relative z-[500] mx-4 md:mx-6 mt-3 rounded-2xl p-4 presentation-guide-rail space-y-3"
       data-testid="presentation-guide-panel"
     >
       {/* Top Strip: Stage Stepper Pills & Window Controls */}

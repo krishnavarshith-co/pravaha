@@ -1,7 +1,6 @@
 from datetime import datetime, timedelta, timezone
 import hashlib
 import hmac
-import asyncio
 import json
 import uuid
 
@@ -13,13 +12,14 @@ from jose import JWTError, jwt
 from app.config import get_settings
 
 from app.auth import get_current_user, require_role
-from app.database import get_db
+from app.database import get_db, operational_lock
 from app.models import AuditLog, DemoSessionState, MonitoringLocation, Request, RiskAssessment, User, RainEvent
 from app.rainclock import schedule_interventions
 from app.schemas import RainClockDispatchInput, RainClockInput
+from app.time_utils import utc_now
 
 router = APIRouter(prefix="/api/rainclock", tags=["rainclock"])
-_dispatch_lock = asyncio.Lock()
+_dispatch_lock = operational_lock
 
 def _plan_key() -> bytes:
     # Domain separation: a planning token must never authenticate as a session JWT.
@@ -156,7 +156,7 @@ async def _dispatch_plan(data: RainClockDispatchInput, db: AsyncSession, current
     if claims.get("rainfall_active") or not data.assignments:
         raise HTTPException(400, "No safe pre-rain assignments are available for dispatch.")
 
-    now = datetime.utcnow()
+    now = utc_now()
     audit_id = str(uuid.uuid5(uuid.NAMESPACE_URL, "pravaha:rainclock:" + claims["jti"]))
     if await db.get(AuditLog, audit_id):
         raise HTTPException(409, "This plan has already been dispatched.")
@@ -202,7 +202,7 @@ async def _dispatch_plan(data: RainClockDispatchInput, db: AsyncSession, current
                 raise HTTPException(409, "A crew is already assigned during this window. Review active requests.")
 
     created_requests = []
-    now = datetime.utcnow()
+    now = utc_now()
     for item in data.assignments:
         loc_db_id = item.get("location_db_id")
         if not loc_db_id:

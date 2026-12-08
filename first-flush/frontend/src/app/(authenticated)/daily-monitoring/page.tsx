@@ -3,6 +3,7 @@
 import { EvidenceUpload, EvidenceComparison } from "@/components/ui/EvidenceUpload";
 import { DataUnavailable } from "@/components/ui/DataUnavailable";
 import React, { Suspense, useCallback, useEffect, useState } from "react";
+import Image from "next/image";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import {
@@ -694,9 +695,12 @@ function DailyMonitoringContent() {
                 {inspectObs.before_photo_url && (
                 <div className="space-y-1">
                   <span className="text-xs text-muted-silver block">Before Cleaning</span>
-                  <img
+                  <Image
                     src={resolveUploadUrl(inspectObs.before_photo_url) || ""}
                     alt="Before cleaning field evidence"
+                    width={480}
+                    height={288}
+                    unoptimized
                     className="w-full h-36 object-cover rounded-xl border border-white/10"
                   />
                   {inspectObs.before_photo_url.startsWith("/assets/demo/") && (
@@ -709,9 +713,12 @@ function DailyMonitoringContent() {
               {inspectObs.after_photo_url && (
                 <div className="space-y-1">
                   <span className="text-xs text-muted-silver block">After Cleaning</span>
-                  <img
+                  <Image
                     src={resolveUploadUrl(inspectObs.after_photo_url) || ""}
                     alt="After cleaning field evidence"
+                    width={480}
+                    height={288}
+                    unoptimized
                     className="w-full h-36 object-cover rounded-xl border border-white/10"
                   />
                   {inspectObs.after_photo_url.startsWith("/assets/demo/") && (

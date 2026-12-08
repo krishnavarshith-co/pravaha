@@ -1,9 +1,9 @@
 import enum
 import uuid
-from datetime import datetime
 from sqlalchemy import Column, String, Float, Integer, DateTime, Text, ForeignKey, Boolean, JSON
 from sqlalchemy.orm import relationship
 from app.database import Base
+from app.time_utils import utc_now
 
 
 class UserRole(str, enum.Enum):
@@ -19,6 +19,7 @@ class RequestStatus(str, enum.Enum):
     APPROVED = "approved"
     ASSIGNED = "assigned"
     IN_PROGRESS = "in_progress"
+    SAFETY_HOLD = "safety_hold"
     EVIDENCE_PENDING = "evidence_pending"
     VERIFIED = "verified"
     CLOSED = "closed"
@@ -46,8 +47,8 @@ class User(Base):
     full_name = Column(String, nullable=False)
     role = Column(String, default=UserRole.FIELD_OPERATOR.value, nullable=False)
     is_active = Column(Boolean, default=True, nullable=False)
-    created_at = Column(DateTime, default=datetime.utcnow)
-    updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
+    created_at = Column(DateTime, default=utc_now)
+    updated_at = Column(DateTime, default=utc_now, onupdate=utc_now)
 
 
 class MonitoringLocation(Base):
@@ -71,7 +72,7 @@ class MonitoringLocation(Base):
     travel_time_from_depot_min = Column(Integer, default=20)
     is_accessible = Column(Boolean, default=True)
     accessibility_note = Column(String)
-    created_at = Column(DateTime, default=datetime.utcnow)
+    created_at = Column(DateTime, default=utc_now)
 
 
 class Observation(Base):
@@ -101,8 +102,8 @@ class Observation(Base):
     ai_operator_corrections = Column(JSON)
     notes = Column(Text)
     status = Column(String, default="draft")
-    created_at = Column(DateTime, default=datetime.utcnow)
-    updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
+    created_at = Column(DateTime, default=utc_now)
+    updated_at = Column(DateTime, default=utc_now, onupdate=utc_now)
 
     location = relationship("MonitoringLocation")
     observer = relationship("User")
@@ -112,7 +113,7 @@ class RiskAssessment(Base):
     __tablename__ = "risk_assessments"
     id = Column(String, primary_key=True, default=generate_uuid)
     location_id = Column(String, ForeignKey("monitoring_locations.id"), nullable=False)
-    assessment_date = Column(DateTime, default=datetime.utcnow)
+    assessment_date = Column(DateTime, default=utc_now)
     rainfall_intensity_mm_hr = Column(Float)
     antecedent_dry_days = Column(Float)
     historical_plastic_score = Column(Float)
@@ -125,7 +126,7 @@ class RiskAssessment(Base):
     data_sources = Column(JSON)
     scenario_type = Column(String, default="baseline")  # baseline, forecast, simulated, unexpected_rain
     scoring_version = Column(String, default="v1.0-illustrative")
-    created_at = Column(DateTime, default=datetime.utcnow)
+    created_at = Column(DateTime, default=utc_now)
 
     location = relationship("MonitoringLocation")
 
@@ -134,7 +135,7 @@ class ForecastData(Base):
     __tablename__ = "forecast_data"
     id = Column(String, primary_key=True, default=generate_uuid)
     source = Column(String, default="demo-scenario")
-    retrieval_timestamp = Column(DateTime, default=datetime.utcnow)
+    retrieval_timestamp = Column(DateTime, default=utc_now)
     forecast_time = Column(DateTime, nullable=False)
     latitude = Column(Float)
     longitude = Column(Float)
@@ -163,7 +164,7 @@ class RainEvent(Base):
     is_simulated_trigger = Column(Boolean, default=False)
     notes = Column(Text)
     created_by = Column(String, ForeignKey("users.id"))
-    created_at = Column(DateTime, default=datetime.utcnow)
+    created_at = Column(DateTime, default=utc_now)
 
 
 class Request(Base):
@@ -181,8 +182,8 @@ class Request(Base):
     status = Column(String, default=RequestStatus.DRAFT.value)
     attachments = Column(JSON, default=list)
     activity_history = Column(JSON, default=list)
-    created_at = Column(DateTime, default=datetime.utcnow)
-    updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
+    created_at = Column(DateTime, default=utc_now)
+    updated_at = Column(DateTime, default=utc_now, onupdate=utc_now)
 
     location = relationship("MonitoringLocation")
     creator = relationship("User", foreign_keys=[created_by])
@@ -212,8 +213,8 @@ class RecoveryRecord(Base):
     receipt_reference = Column(String)
     qr_code_data = Column(String)
     notes = Column(Text)
-    created_at = Column(DateTime, default=datetime.utcnow)
-    updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
+    created_at = Column(DateTime, default=utc_now)
+    updated_at = Column(DateTime, default=utc_now, onupdate=utc_now)
 
     observation = relationship("Observation")
     request = relationship("Request")
@@ -229,7 +230,7 @@ class AuditLog(Base):
     entity_type = Column(String)
     entity_id = Column(String)
     details = Column(JSON)
-    timestamp = Column(DateTime, default=datetime.utcnow)
+    timestamp = Column(DateTime, default=utc_now)
 
     user = relationship("User")
 
@@ -249,4 +250,4 @@ class DemoSessionState(Base):
     dry_days = Column(Float, default=12.0)
     forecast_lead_hours = Column(Float, default=3.5)
     active_role = Column(String, default="admin")
-    updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
+    updated_at = Column(DateTime, default=utc_now, onupdate=utc_now)

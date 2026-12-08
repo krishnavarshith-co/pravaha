@@ -1,5 +1,6 @@
 "use client";
 import { useEffect, useState } from "react";
+import Image from "next/image";
 import { Camera, UploadCloud } from "lucide-react";
 
 export function EvidenceUpload({
@@ -61,7 +62,7 @@ export function EvidenceUpload({
         }}
       >
         {preview ? (
-          <img src={preview} alt={`${label} preview`} />
+          <Image src={preview} alt={`${label} preview`} width={320} height={180} unoptimized />
         ) : (
           <UploadCloud size={26} />
         )}
@@ -126,10 +127,13 @@ export function EvidenceComparison({
   return (
     <div>
       <div className="evidence-compare">
-        <img src={after} alt="After cleaning evidence" />
-        <img
+        <Image src={after} alt="After cleaning evidence" width={640} height={360} unoptimized />
+        <Image
           src={before}
           alt="Before cleaning evidence"
+          width={640}
+          height={360}
+          unoptimized
           style={{ clipPath: `inset(0 ${100 - position}% 0 0)` }}
         />
         <div

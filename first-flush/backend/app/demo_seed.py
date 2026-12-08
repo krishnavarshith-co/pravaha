@@ -6,7 +6,7 @@ and is explicitly marked as simulated demonstration data. Real production record
 firstflush.db are never touched.
 """
 
-from datetime import datetime, timedelta
+from datetime import timedelta
 import json
 import secrets
 import uuid
@@ -28,6 +28,7 @@ from app.models import (
     User,
 )
 from app.risk_engine import DRAINAGE_TYPE_BASELINE, calculate_risk
+from app.time_utils import utc_now
 from app.routers.risk import DRAINAGE_CONDITION_SCORES, PLASTIC_ACCUMULATION_SCORES
 
 SCENARIO_TITLE = "Mumbai Coastal Intelligence — First Flush Scenario"
@@ -249,7 +250,7 @@ def get_demo_locations():
 
 
 def get_demo_observations(operator_id: str):
-    now = datetime.utcnow()
+    now = utc_now()
     # 8 deterministic field observations totaling exactly 21.0 kg measured sample collection.
     return [
         Observation(
@@ -411,7 +412,7 @@ def get_demo_observations(operator_id: str):
 
 
 def build_demo_forecast_series(scenario_key: str):
-    now = datetime.utcnow().replace(minute=0, second=0, microsecond=0)
+    now = utc_now().replace(minute=0, second=0, microsecond=0)
     cfg = SCENARIO_DEFINITIONS.get(scenario_key, SCENARIO_DEFINITIONS["forecast"])
     entries = []
     for offset in range(-8, 28):
@@ -503,7 +504,7 @@ async def recompute_demo_risks(
         .order_by(MonitoringLocation.location_id)
     )
     monitored_locations = loc_res.scalars().all()
-    now = datetime.utcnow()
+    now = utc_now()
 
     for idx, loc in enumerate(monitored_locations):
         obs_res = await db.execute(
@@ -555,7 +556,7 @@ async def recompute_demo_risks(
 
 
 def get_demo_requests(admin_id: str, operator_id: str, analyst_id: str):
-    now = datetime.utcnow()
+    now = utc_now()
     return [
         Request(
             id="req-demo-001",
@@ -642,7 +643,7 @@ def get_demo_requests(admin_id: str, operator_id: str, analyst_id: str):
 
 
 def get_demo_recovery(operator_id: str):
-    now = datetime.utcnow()
+    now = utc_now()
     return [
         RecoveryRecord(
             id="rec-demo-001",
@@ -718,7 +719,7 @@ async def seed_demo_database(db: AsyncSession, role: str = "admin"):
     for f in build_demo_forecast_series("forecast"):
         db.add(f)
 
-    now = datetime.utcnow()
+    now = utc_now()
     db.add(
         RainEvent(
             id="rain-demo-001",
@@ -802,7 +803,7 @@ async def apply_demo_scenario(
         raise ValueError(f"Unknown scenario '{scenario_key}'. Expected one of {list(SCENARIO_DEFINITIONS.keys())}.")
 
     cfg = SCENARIO_DEFINITIONS[scenario_key]
-    now = datetime.utcnow()
+    now = utc_now()
 
     state = await db.get(DemoSessionState, "active")
     if state is None:
@@ -871,7 +872,24 @@ async def apply_demo_scenario(
 
 
 async def _trigger_unexpected_effects(db: AsyncSession, actor: User, intensity: float, now: datetime):
-    event_id = str(uuid.uuid4())
+    state = await db.get(DemoSessionState, "active")
+    existing_ev = (
+        await db.execute(
+            select(RainEvent)
+            .where(RainEvent.event_type == "unexpected")
+            .order_by(desc(RainEvent.created_at))
+            .limit(1)
+        )
+    ).scalar_one_or_none()
+
+    # Reuse the latest active unexpected event if safety lockout is already active (idempotent trigger)
+    if state and state.safety_lockout_active and existing_ev and (now - existing_ev.created_at) < timedelta(hours=2):
+        event_id = existing_ev.id
+        event_created = False
+    else:
+        event_id = str(uuid.uuid4())
+        event_created = True
+
     loc_res = await db.execute(
         select(MonitoringLocation)
         .where(MonitoringLocation.is_monitored == True)
@@ -880,26 +898,42 @@ async def _trigger_unexpected_effects(db: AsyncSession, actor: User, intensity: 
     monitored_locations = loc_res.scalars().all()
     vulnerable_ids = [l.id for l in monitored_locations if l.location_id in ("MUM-DR-004", "MUM-DR-001", "MUM-DR-003")]
 
-    # Flag active preventive/in-progress field requests under safety lockout
+    # Place active preventive cleaning requests into enforceable safety_hold state
     active_reqs = (
         await db.execute(
-            select(Request).where(Request.status.in_(["approved", "assigned", "in_progress"]))
+            select(Request)
+            .where(Request.request_type == "preventive_cleaning")
+            .where(Request.status.in_(["approved", "assigned", "in_progress"]))
         )
     ).scalars().all()
     for req in active_reqs:
+        prev_status = req.status
+        req.status = "safety_hold"
+        req.source_event_id = event_id
         hist = list(req.activity_history or [])
         hist.append({
             "action": "safety_lockout_suspended_active_drain",
+            "previous_status": prev_status,
             "by": actor.full_name,
-            "note": f"Active-drain entry suspended under {intensity:.0f} mm/hr unexpected coastal rainfall until supervisor clearance.",
+            "note": f"Moved from '{prev_status}' to 'safety_hold' under {intensity:.0f} mm/hr unexpected rainfall until supervisor clearance.",
             "at": now.isoformat(),
         })
         req.activity_history = hist
         req.updated_at = now
 
-    # Add post-rainfall inspection recommendations for vulnerable locations (avoid duplicating identical unclosed event reqs)
+    # Create post-rainfall inspection recommendations without duplicating open requests per station
+    existing_post_locs = set(
+        (
+            await db.execute(
+                select(Request.location_id)
+                .where(Request.request_type == "post_rainfall_inspection")
+                .where(Request.status.notin_(["closed", "cancelled", "rejected"]))
+            )
+        ).scalars().all()
+    )
+    created_post_count = 0
     for loc in monitored_locations:
-        if loc.id in vulnerable_ids:
+        if loc.id in vulnerable_ids and loc.id not in existing_post_locs:
             req = Request(
                 id=str(uuid.uuid4()),
                 request_number=f"REQ-POST-{loc.location_id[-3:]}-{uuid.uuid4().hex[:3].upper()}",
@@ -924,38 +958,40 @@ async def _trigger_unexpected_effects(db: AsyncSession, actor: User, intensity: 
                 ],
             )
             db.add(req)
+            created_post_count += 1
 
-    db.add(
-        RainEvent(
-            id=event_id,
-            event_type="unexpected",
-            title=f"Unexpected Coastal Rainfall Event ({intensity:.0f} mm/hr)",
-            start_time=now,
-            end_time=now + timedelta(hours=2),
-            intensity_mm_hr=intensity,
-            total_mm=round(intensity * 1.4, 1),
-            was_forecast=False,
-            forecast_deviation_mm=round(intensity * 1.35, 1),
-            affected_location_ids=vulnerable_ids,
-            is_simulated_trigger=True,
-            notes="Simulated sudden coastal storm trigger — active-drain entry locked out pending supervisor clearance.",
-            created_by=actor.id,
+    if event_created:
+        db.add(
+            RainEvent(
+                id=event_id,
+                event_type="unexpected",
+                title=f"Unexpected Coastal Rainfall Event ({intensity:.0f} mm/hr)",
+                start_time=now,
+                end_time=now + timedelta(hours=2),
+                intensity_mm_hr=intensity,
+                total_mm=round(intensity * 1.4, 1),
+                was_forecast=False,
+                forecast_deviation_mm=round(intensity * 1.35, 1),
+                affected_location_ids=vulnerable_ids,
+                is_simulated_trigger=True,
+                notes="Simulated sudden coastal storm trigger — active-drain entry locked out pending supervisor clearance.",
+                created_by=actor.id,
+            )
         )
-    )
-    db.add(
-        AuditLog(
-            id=str(uuid.uuid4()),
-            user_id=actor.id,
-            action="unexpected_rainfall_safety_lockout",
-            entity_type="rain_event",
-            entity_id=event_id,
-            details={
-                "intensity_mm_hr": intensity,
-                "safety_lockout": True,
-                "affected_requests_count": len(active_reqs),
-                "post_rain_inspections_queued": len(vulnerable_ids),
-            },
-            timestamp=now,
+        db.add(
+            AuditLog(
+                id=str(uuid.uuid4()),
+                user_id=actor.id,
+                action="unexpected_rainfall_safety_lockout",
+                entity_type="rain_event",
+                entity_id=event_id,
+                details={
+                    "intensity_mm_hr": intensity,
+                    "safety_lockout": True,
+                    "affected_requests_count": len(active_reqs),
+                    "post_rain_inspections_queued": created_post_count,
+                },
+                timestamp=now,
+            )
         )
-    )
     return event_id

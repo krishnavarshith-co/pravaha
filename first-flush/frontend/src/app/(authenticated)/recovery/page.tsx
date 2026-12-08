@@ -3,6 +3,7 @@
 import { PravahaBrand } from "@/components/brand/PravahaBrand";
 import { DataUnavailable } from "@/components/ui/DataUnavailable";
 import React, { useCallback, useEffect, useState, useRef } from "react";
+import Image from "next/image";
 import QRCode from "qrcode";
 import {
   CheckCircle2,
@@ -401,9 +402,12 @@ export default function RecoveryPage() {
             <p className="text-xs text-muted-silver">The QR code identifies this record. Verification requires supporting evidence; a QR code alone does not establish physical recovery.</p>
             <div className="flex flex-col sm:flex-row gap-4 items-center p-4 rounded-xl bg-obsidian/60 border border-white/10">
               {qrDataUrl && (
-                <img
+                <Image
                   src={qrDataUrl}
                   alt={`QR Code for ${selectedRec.recovery_number}`}
+                  width={112}
+                  height={112}
+                  unoptimized
                   className="w-28 h-28 rounded-lg border border-emerald-aqua/30 shrink-0"
                 />
               )}
@@ -425,10 +429,13 @@ export default function RecoveryPage() {
               {selectedRec.photo_evidence_urls?.length > 0 && (
                 <div className="grid grid-cols-3 gap-2">
                   {selectedRec.photo_evidence_urls.map((url, idx) => (
-                    <img
+                    <Image
                       key={idx}
                       src={resolveUploadUrl(url) || ""}
                       alt={`Recovery evidence ${idx + 1}`}
+                      width={320}
+                      height={192}
+                      unoptimized
                       className="h-24 w-full object-cover rounded-lg border border-white/10"
                     />
                   ))}

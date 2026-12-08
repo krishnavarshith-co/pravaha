@@ -70,7 +70,7 @@ function CoastalTrees({
     return prototypes;
   }, [scene]);
   const placements = useMemo(() => {
-    const promenade = [-62,-51,-40,-29,-18,-7,4,15,26,37,48,59].map(x=>[x,11,0,2.25]);
+    const promenade = (lowPower ? [-48, -18, 15, 48] : [-62,-51,-40,-29,-18,-7,4,15,26,37,48,59]).map(x=>[x,11,0,2.25]);
     if (lowPower) return promenade;
     return [
       ...promenade,
@@ -208,25 +208,43 @@ function CoastalShrubs({ layer }: { layer: DistrictLayer }) {
     [resources],
   );
 
+  const grouped = useMemo(() => {
+    const byVariant = new Map<number, typeof resources.placements>();
+    for (const p of resources.placements) {
+      const list = byVariant.get(p.variant) || [];
+      list.push(p);
+      byVariant.set(p.variant, list);
+    }
+    return Array.from(byVariant.entries()).map(([variant, items]) => ({
+      proto: resources.prototypes[variant],
+      items,
+    }));
+  }, [resources]);
+
   if (resources.prototypes.length === 0) return null;
 
   return (
     <group>
-      {resources.placements.map((p, idx) => {
-        const proto = resources.prototypes[p.variant];
-        return (
-          <mesh
-            key={idx}
-            geometry={proto.geometry}
-            material={proto.material}
-            position={[p.x, p.y, p.z]}
-            scale={p.scale}
-            rotation={[0, p.rotY, 0]}
-            castShadow
-            receiveShadow
-          />
-        );
-      })}
+      {grouped.map(({ proto, items }, gIdx) => (
+        <instancedMesh
+          key={gIdx}
+          args={[proto.geometry, proto.material, items.length]}
+          castShadow
+          receiveShadow
+          ref={(mesh) => {
+            if (!mesh) return;
+            const dummy = new THREE.Object3D();
+            items.forEach((p, idx) => {
+              dummy.position.set(p.x, p.y, p.z);
+              dummy.rotation.set(0, p.rotY, 0);
+              dummy.scale.setScalar(p.scale);
+              dummy.updateMatrix();
+              mesh.setMatrixAt(idx, dummy.matrix);
+            });
+            mesh.instanceMatrix.needsUpdate = true;
+          }}
+        />
+      ))}
     </group>
   );
 }
@@ -509,9 +527,11 @@ function ApartmentFacades({ layer }: { layer: DistrictLayer }) {
 function DistrictArchitecture({
   layer,
   rainfall,
+  lowPower = false,
 }: {
   layer: DistrictLayer;
   rainfall: number;
+  lowPower?: boolean;
 }) {
   const { gl } = useThree();
   useEffect(() => {
@@ -643,7 +663,9 @@ function DistrictArchitecture({
   );
 
   const ground = useMemo(() => {
-    const g = new THREE.PlaneGeometry(360, 300, 120, 100);
+    const segX = lowPower ? 72 : 96;
+    const segZ = lowPower ? 60 : 80;
+    const g = new THREE.PlaneGeometry(360, 300, segX, segZ);
     g.rotateX(-Math.PI / 2);
     g.translate(0, 0, -85);
     const p = g.attributes.position;
@@ -652,7 +674,7 @@ function DistrictArchitecture({
     }
     g.computeVertexNormals();
     return g;
-  }, []);
+  }, [lowPower]);
 
   useEffect(() => () => ground.dispose(), [ground]);
 
@@ -683,17 +705,17 @@ function DistrictArchitecture({
       <Suspense fallback={null}>
         <ApartmentFacades layer={layer} />
       </Suspense>
-      <Suspense fallback={null}><CoastalTrees layer={layer}/></Suspense>
+      <Suspense fallback={null}><CoastalTrees layer={layer} lowPower={lowPower}/></Suspense>
       <Suspense fallback={null}>
-        <CoastalShrubs layer={layer} />
+        {!lowPower && <CoastalShrubs layer={layer} />}
       </Suspense>
       <Suspense fallback={null}>
-        <PromenadeSeating layer={layer} />
+        {!lowPower && <PromenadeSeating layer={layer} />}
       </Suspense>
       <Suspense fallback={null}>
-        <StormwaterManholes />
+        {!lowPower && <StormwaterManholes />}
       </Suspense>
-      {layer !== "infrastructure" && (
+      {!lowPower && layer !== "infrastructure" && (
         <Suspense fallback={null}>
           <StreetLights />
         </Suspense>
@@ -899,7 +921,9 @@ function StationMarkers({
   risks,
   onSelect,
   onHover,
+  labels = true,
 }: {
+  labels?: boolean;
   selected: string | null;
   layer: DistrictLayer;
   risks?: Map<string, ComputedStationRisk>;
@@ -981,7 +1005,7 @@ function StationMarkers({
               <sphereGeometry args={[2, 12, 8]} />
               <meshBasicMaterial />
             </mesh>
-            <SceneLabel position={[0, active ? 4.2 : 3.4, 0]} center>
+            {labels && <SceneLabel position={[0, active ? 4.2 : 3.4, 0]} center>
               <button
                 className={`district-label ${active ? "is-selected" : ""}`}
                 onClick={() => onSelect?.(n.id)}
@@ -998,7 +1022,7 @@ function StationMarkers({
                   <b>{Math.round(risk.totalScore)}</b>
                 )}
               </button>
-            </SceneLabel>
+            </SceneLabel>}
           </group>
         );
       })}
@@ -1014,7 +1038,9 @@ export function DistrictCamera({
   reset = 0,
   onManual,
   onReady,
+  transitionSeconds,
 }: {
+  transitionSeconds?: number;
   hero?: boolean;
   paused: boolean;
   preset?: CameraPreset;
@@ -1027,6 +1053,9 @@ export function DistrictCamera({
   const manual = useRef(false);
   const moving = useRef(true);
   const elapsed = useRef(0);
+  const moveElapsed = useRef(0);
+  const origin = useRef(new THREE.Vector3());
+  const originTarget = useRef(new THREE.Vector3());
   const goal = useRef(new THREE.Vector3());
   const target = useRef(new THREE.Vector3());
   const { size, camera, invalidate, performance } = useThree();
@@ -1037,6 +1066,7 @@ export function DistrictCamera({
   }, [paused]);
 
   useEffect(() => {
+    if (!size.width || !size.height) return;
     const aspect = size.width / size.height;
     if (preset === "station" && selected) {
       target.current.copy(nodePosition(selected));
@@ -1057,8 +1087,11 @@ export function DistrictCamera({
         (hero ? 28 : 74) * k,
         (hero ? 85 : 99) * k,
       );
-      if (!hero && aspect < 0.95) goal.current.set(12, 112, 87);
+      if (!hero && aspect < 0.95) goal.current.set(6, 108, 50);
     }
+    origin.current.copy(camera.position);
+    originTarget.current.copy(controls.current?.target ?? new THREE.Vector3());
+    moveElapsed.current = 0;
     manual.current = false;
     moving.current = true;
     if (pausedRef.current) {
@@ -1079,6 +1112,7 @@ export function DistrictCamera({
     camera,
     invalidate,
     onReady,
+  transitionSeconds,
   ]);
 
   useFrame((state, delta) => {
@@ -1088,8 +1122,16 @@ export function DistrictCamera({
       return;
     }
     if (moving.current && !manual.current) {
-      camera.position.lerp(goal.current, 1 - Math.exp(-delta * 2.4));
-      controls.current.target.lerp(target.current, 1 - Math.exp(-delta * 2.4));
+      if (transitionSeconds) {
+        moveElapsed.current += delta;
+        const t = Math.min(1, moveElapsed.current / transitionSeconds);
+        const ease = t * t * (3 - 2 * t);
+        camera.position.lerpVectors(origin.current, goal.current, ease);
+        controls.current.target.lerpVectors(originTarget.current, target.current, ease);
+      } else {
+        camera.position.lerp(goal.current, 1 - Math.exp(-delta * 2.4));
+        controls.current.target.lerp(target.current, 1 - Math.exp(-delta * 2.4));
+      }
       controls.current.update();
       if (camera.position.distanceTo(goal.current) < 0.08) moving.current = false;
       state.invalidate();
@@ -1140,6 +1182,9 @@ function DistrictTelemetry() {
       .map((n) => n.toFixed(2))
       .join(",");
     gl.domElement.dataset.triangles = String(gl.info.render.triangles);
+    gl.domElement.dataset.calls = String(gl.info.render.calls);
+    gl.domElement.dataset.geometries = String(gl.info.memory.geometries);
+    gl.domElement.dataset.textures = String(gl.info.memory.textures);
   });
   useEffect(() => {
     gl.domElement.dataset.camera = camera.position
@@ -1154,22 +1199,33 @@ function DistrictTelemetry() {
 }
 
 function LitterDetail() {
+  const { geometry, material } = useMemo(() => {
+    const g = new THREE.BoxGeometry(0.14, 0.035, 0.08);
+    const m = new THREE.MeshStandardMaterial({ roughness: 0.55, metalness: 0.1 });
+    return { geometry: g, material: m };
+  }, []);
+  useEffect(() => () => { geometry.dispose(); material.dispose(); }, [geometry, material]);
+
   return (
     <group position={[-17.5, 1.95, 14.5]}>
-      {Array.from({ length: 14 }, (_, i) => (
-        <mesh
-          key={i}
-          position={[Math.sin(i * 13) * 1.4, 0.035, Math.cos(i * 7) * 0.4]}
-          rotation={[0, i * 0.7, 0]}
-        >
-          <boxGeometry args={[0.12 + (i % 3) * 0.04, 0.035, 0.08]} />
-          <meshStandardMaterial
-            color={i % 3 === 0 ? "#BFCEDB" : i % 3 === 1 ? "#83B8CD" : "#73C9AE"}
-            roughness={0.55}
-            metalness={0.1}
-          />
-        </mesh>
-      ))}
+      <instancedMesh
+        args={[geometry, material, 14]}
+        ref={(mesh) => {
+          if (!mesh) return;
+          const dummy = new THREE.Object3D();
+          const palette = [new THREE.Color("#BFCEDB"), new THREE.Color("#83B8CD"), new THREE.Color("#73C9AE")];
+          for (let i = 0; i < 14; i++) {
+            dummy.position.set(Math.sin(i * 13) * 1.4, 0.035, Math.cos(i * 7) * 0.4);
+            dummy.rotation.set(0, i * 0.7, 0);
+            dummy.scale.set(1 + (i % 3) * 0.28, 1, 1);
+            dummy.updateMatrix();
+            mesh.setMatrixAt(i, dummy.matrix);
+            mesh.setColorAt(i, palette[i % 3]);
+          }
+          mesh.instanceMatrix.needsUpdate = true;
+          if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+        }}
+      />
     </group>
   );
 }
@@ -1183,6 +1239,7 @@ export function CoastalDistrict({
   onSelect,
   onHover,
   markers = false,
+  labels = true,
   flowEnabled = true,
   lowPower = false,
 }: {
@@ -1194,6 +1251,7 @@ export function CoastalDistrict({
   onSelect?: (id: string | null) => void;
   onHover?: (id: string | null) => void;
   markers?: boolean;
+  labels?: boolean;
   flowEnabled?: boolean;
   lowPower?: boolean;
 }) {
@@ -1213,7 +1271,7 @@ export function CoastalDistrict({
         intensity={2.5}
         color="#FFF1D8"
         castShadow={!lowPower}
-        shadow-mapSize={lowPower ? [512, 512] : [2048, 2048]}
+        shadow-mapSize={lowPower ? [512, 512] : [1024, 1024]}
         shadow-camera-left={-95}
         shadow-camera-right={95}
         shadow-camera-top={90}
@@ -1229,9 +1287,9 @@ export function CoastalDistrict({
         </Suspense>
       )}
       <Suspense fallback={null}>
-        <DistrictArchitecture layer={layer} rainfall={rainfall} />
+        <DistrictArchitecture layer={layer} rainfall={rainfall} lowPower={lowPower} />
       </Suspense>
-      <CoastalWaterSurface paused={paused} rainfall={rainfall} segments={lowPower ? [44, 44] : [150, 150]} />
+      <CoastalWaterSurface paused={paused} rainfall={rainfall} segments={lowPower ? [44, 44] : [110, 110]} />
       <DrainNetwork
         layer={layer}
         selected={selected}
@@ -1241,6 +1299,7 @@ export function CoastalDistrict({
       <RainfallAndRipples paused={paused} intensity={rainfall} maxDrops={lowPower ? 140 : 560} />
       {markers && (
         <StationMarkers
+          labels={labels}
           selected={selected}
           layer={layer}
           risks={risks}

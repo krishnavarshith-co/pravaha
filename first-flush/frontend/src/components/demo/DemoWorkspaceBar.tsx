@@ -152,21 +152,28 @@ export function DemoWorkspaceBar() {
             {SCENARIOS.map((sc) => {
               const Icon = sc.icon;
               const active = currentScenario === sc.key;
+              const lockedOut = Boolean(demoState?.safety_lockout_active) && sc.key !== "unexpected";
               return (
                 <button
                   key={sc.key}
                   type="button"
-                  disabled={demoBusy}
+                  disabled={demoBusy || lockedOut}
                   aria-pressed={active}
-                  title={sc.description}
+                  title={
+                    lockedOut
+                      ? "Locked under 34 mm/hr safety hold — complete Supervisor Clearance or use Reset Demo"
+                      : sc.description
+                  }
                   onClick={() => switchScenario(sc.key)}
                   data-testid={`scenario-btn-${sc.key}`}
-                  className={`demo-scenario-pill inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-medium cursor-pointer ${
+                  className={`demo-scenario-pill inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-medium ${
                     active
                       ? sc.key === "unexpected"
-                        ? "bg-[#B64C49] text-[#FAF9F6] shadow-xs"
-                        : "bg-[#19463F] text-[#FAF9F6] shadow-xs"
-                      : "text-[#495D58] hover:text-[#182D29] hover:bg-[#F1EBE1]"
+                        ? "bg-[#B64C49] text-[#FAF9F6] shadow-xs cursor-pointer"
+                        : "bg-[#19463F] text-[#FAF9F6] shadow-xs cursor-pointer"
+                      : lockedOut
+                        ? "text-[#909B96] opacity-55 cursor-not-allowed"
+                        : "text-[#495D58] hover:text-[#182D29] hover:bg-[#F1EBE1] cursor-pointer"
                   }`}
                 >
                   <Icon className="w-3 h-3 shrink-0" aria-hidden="true" />
@@ -241,7 +248,7 @@ export function DemoWorkspaceBar() {
                 Mumbai Coastal Intelligence — First Flush Scenario
               </strong>{" "}
               (8 sample observations, 21.0 kg collected, 0 kg verified recovery, 3h 30m lead window).
-              Real operational records remain completely untouched.
+              Real operational records remain completely untouched, and Reset Demo does not represent operational supervisor safety clearance.
             </p>
           </div>
 

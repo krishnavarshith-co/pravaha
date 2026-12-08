@@ -78,8 +78,8 @@ test.describe("First Flush End-to-End Platform QA", () => {
     await page.goto("/digital-twin");
     await expect(page.getByRole("heading", { name: /Catchment Digital Twin/i })).toBeVisible();
     await page.getByRole("button", { name: /Network Topology/i }).click();
-    await page.getByRole("button", { name: /Recalculate Catchment Risk/i }).click();
-    await expect(page.getByText(/Catchment risk scenario recalculated/i)).toBeVisible();
+    await page.getByRole("button", { name: /Recalculate risk/i }).click();
+    await expect(page.getByText(/Simulated scenario applied to 5 monitored stations/i)).toBeVisible();
     await page.screenshot({ path: path.join(SCREENSHOT_DIR, "digital-twin-desktop.png") });
 
     // Forecast Intelligence

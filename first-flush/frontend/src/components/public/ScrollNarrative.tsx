@@ -5,6 +5,7 @@ import { Canvas } from "@react-three/fiber";
 import * as THREE from "three";
 import { ArrowDown, Layers, Pause, Play, Sparkles, Droplets, Waves, CircleDot, CloudRain, ShieldCheck, CheckCircle2 } from "lucide-react";
 import { useUIPreferences, useRenderingProfile } from "@/lib/ui-preferences";
+import { getWebGLCapability } from "@/lib/webgl-capability";
 import {
   CATCHMENT_NODES,
   calculateCatchmentRisk,
@@ -131,14 +132,7 @@ export function ScrollNarrative() {
   const [activeStage, setActiveStage] = useState(0);
   const [inView, setInView] = useState(false);
   const [paused, setPaused] = useState(false);
-  const [webglOk] = useState(() => {
-    if (typeof document === "undefined") return true;
-    try {
-      return !!document.createElement("canvas").getContext("webgl2");
-    } catch {
-      return false;
-    }
-  });
+  const [webglOk] = useState(() => getWebGLCapability().supported);
 
   const reduced = preferences.reduceMotion || systemReduced;
   const stage = NARRATIVE_STAGES[activeStage];
@@ -318,7 +312,7 @@ export function ScrollNarrative() {
                 >
                   {stage.scene === "sculpture" ? (
                     <>
-                      <PravahaFlowSculpture paused={stopped} rainfall={stage.rainfall} />
+                      <PravahaFlowSculpture paused={stopped} rainfall={stage.rainfall} lowPower={rendering.lowPower} />
                       <SculptureCamera paused={stopped} reset={activeStage} />
                     </>
                   ) : (
@@ -331,6 +325,7 @@ export function ScrollNarrative() {
                         risks={nodeRisks}
                         markers={stage.markers}
                         flowEnabled={stage.flow}
+                        lowPower={rendering.lowPower}
                       />
                       <DistrictCamera
                         paused={stopped}

@@ -59,7 +59,7 @@ function createFlowShell() {
   return geometry;
 }
 
-export function PravahaFlowSculpture({ paused = false }: { paused?: boolean; rainfall?: number }) {
+export function PravahaFlowSculpture({ paused = false, lowPower = false }: { paused?: boolean; rainfall?: number; lowPower?: boolean }) {
   const { gl } = useThree();
   const sourceStudio = useEnvironment({files:"/assets/flagship/studio_small_07_1k.hdr"});
   // Raise the studio's black sweep to warm porcelain while retaining HDR softbox highlights.
@@ -119,10 +119,28 @@ export function PravahaFlowSculpture({ paused = false }: { paused?: boolean; rai
     </mesh>
     <ArtisticCaustics/>
 
-    <ContactShadows position={[0,-.53,0]} opacity={.25} scale={18} blur={2.8} far={8} resolution={256} frames={1} color="#304C49"/>
+    <ContactShadows position={[0,-.53,0]} opacity={.25} scale={18} blur={2.8} far={8} resolution={lowPower ? 128 : 256} frames={1} color="#304C49"/>
     <group position={[0, -.4, 0]} scale={[1.15,1,1]}>
       <mesh geometry={shell}>
-        <MeshTransmissionMaterial background={studio} backside samples={preferences.renderingQuality === "performance" ? 3 : 6} resolution={preferences.renderingQuality === "cinematic" ? 768 : 512} backsideResolution={256} thickness={.9} backsideThickness={.4} roughness={.025} transmission={1} ior={1.48} color="#F7FFFC" attenuationColor="#8BC1AE" attenuationDistance={20} chromaticAberration={.035} anisotropicBlur={.015} clearcoat={1} envMapIntensity={3}/>
+        <MeshTransmissionMaterial
+          background={studio}
+          backside={!lowPower}
+          samples={lowPower || preferences.renderingQuality === "performance" ? 2 : 6}
+          resolution={lowPower ? 256 : preferences.renderingQuality === "cinematic" ? 768 : 512}
+          backsideResolution={128}
+          thickness={.9}
+          backsideThickness={.4}
+          roughness={.025}
+          transmission={1}
+          ior={1.48}
+          color="#F7FFFC"
+          attenuationColor="#8BC1AE"
+          attenuationDistance={20}
+          chromaticAberration={lowPower ? 0.015 : .035}
+          anisotropicBlur={lowPower ? 0 : .015}
+          clearcoat={1}
+          envMapIntensity={3}
+        />
       </mesh>
       <group ref={droplets}>
         {Array.from({length: 9}, (_, i) => {
@@ -133,7 +151,7 @@ export function PravahaFlowSculpture({ paused = false }: { paused?: boolean; rai
         })}
       </group>
     </group>
-    <AdaptiveDpr/>
+    <AdaptiveDpr pixelated />
   </>;
 }
 

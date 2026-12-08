@@ -164,32 +164,26 @@ test("All operational modules remain usable on mobile without horizontal overflo
 test("3D workspace exposes five stations, mode controls, camera presets, and a graceful fallback", async ({
   page,
 }) => {
+  test.setTimeout(90_000);
   const errors: string[] = [];
   page.on("pageerror", (e) => errors.push(e.message));
   await login(page);
   await page.goto("/digital-twin");
   await page.getByRole("button", { name: "3D Environment", exact: true }).click();
-  await expect(
-    page.getByTestId("catchment-digital-twin-console"),
-  ).toBeVisible();
+  await expect(page.locator(".atlas-district canvas")).toBeVisible({ timeout: 30_000 });
+  const modeSelect = page.getByLabel("Operating mode");
+  await expect(modeSelect).toBeVisible();
   for (const mode of ["normal", "forecast", "unexpected"]) {
-    await page.getByTestId(`mode-btn-${mode}`).click();
-    await expect(page.getByTestId(`mode-btn-${mode}`)).toHaveAttribute(
-      "aria-pressed",
-      "true",
-    );
+    await modeSelect.selectOption(mode);
+    await expect(modeSelect).toHaveValue(mode);
   }
-  await page.getByTestId("mode-btn-forecast").click();
-  await page.getByRole("button", { name: "View Outfall", exact: true }).click();
-  await page.getByRole("button", { name: "Reset Camera", exact: true }).click();
+  await modeSelect.selectOption("forecast");
+  await page.getByRole("button", { name: "Outfall", exact: true }).click();
+  await page.getByRole("button", { name: "Reset camera", exact: true }).click();
   for (const id of ["DR-001", "DR-002", "DR-003", "DR-004", "DR-005"])
     await expect(
-      page
-        .getByTestId("catchment-digital-twin-console")
-        .getByRole("button")
-        .filter({ hasText: id })
-        .first(),
-    ).toBeVisible();
+      page.locator(".atlas-district .district-label").filter({ hasText: id }).first(),
+    ).toBeVisible({ timeout: 30_000 });
   await page
     .getByRole("button", { name: "Geographic Context", exact: true })
     .first()

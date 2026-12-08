@@ -1,4 +1,4 @@
-from datetime import datetime
+from datetime import timedelta
 import os
 import shutil
 from typing import Optional
@@ -10,7 +10,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.auth import SESSION_COOKIE_NAME, create_access_token, get_current_user, require_role
 from app.config import get_settings
-from app.database import get_db, get_demo_session_maker
+from app.database import DEMO_SESSION_TTL_SEC, get_db, get_demo_session_maker, operational_lock
+from app.time_utils import utc_now
 from app.demo_seed import (
     SCENARIO_DEFINITIONS,
     SCENARIO_TITLE,
@@ -56,8 +57,20 @@ def _set_demo_cookie(response: Response, token: str):
         httponly=True,
         samesite="lax",
         secure=settings.ENVIRONMENT == "production",
-        max_age=settings.ACCESS_TOKEN_EXPIRE_MINUTES * 60,
+        max_age=DEMO_SESSION_TTL_SEC,
         path="/",
+    )
+
+
+def _issue_demo_token(user_id: str, role: str, demo_sid: str) -> str:
+    return create_access_token(
+        data={
+            "sub": user_id,
+            "role": role,
+            "is_demo": True,
+            "demo_sid": demo_sid,
+        },
+        expires_delta=timedelta(seconds=DEMO_SESSION_TTL_SEC),
     )
 
 
@@ -125,7 +138,7 @@ async def _build_demo_state_response(db: AsyncSession, demo_sid: str) -> DemoSta
         dry_days=float(state.dry_days or 0.0),
         forecast_lead_hours=float(state.forecast_lead_hours or 0.0),
         active_role=state.active_role or "admin",
-        updated_at=state.updated_at or datetime.utcnow(),
+        updated_at=state.updated_at or utc_now(),
         affected_requests=affected_requests,
         audit_logs=audit_logs,
         is_offline_ready=True,
@@ -142,7 +155,7 @@ async def start_demo_session(payload: DemoStartRequest, response: Response):
     """
     role = payload.role if payload.role in ROLE_TO_DEMO_USER_ID else "admin"
     demo_sid = uuid.uuid4().hex
-    maker = await get_demo_session_maker(demo_sid)
+    maker = await get_demo_session_maker(demo_sid, create_if_missing=True)
 
     async with maker() as demo_db:
         await seed_demo_database(demo_db, role=role)
@@ -153,14 +166,7 @@ async def start_demo_session(payload: DemoStartRequest, response: Response):
         setattr(user, "demo_session_id", demo_sid)
         user_resp = UserResponse.model_validate(user)
 
-    token = create_access_token(
-        data={
-            "sub": user_resp.id,
-            "role": user_resp.role,
-            "is_demo": True,
-            "demo_sid": demo_sid,
-        }
-    )
+    token = _issue_demo_token(user_resp.id, user_resp.role, demo_sid)
     _set_demo_cookie(response, token)
     return TokenResponse(access_token=token, user=user_resp)
 
@@ -192,7 +198,7 @@ async def switch_demo_role(
     state = await db.get(DemoSessionState, "active")
     if state:
         state.active_role = payload.role
-        state.updated_at = datetime.utcnow()
+        state.updated_at = utc_now()
 
     db.add(
         AuditLog(
@@ -209,14 +215,7 @@ async def switch_demo_role(
     setattr(target_user, "is_demo", True)
     setattr(target_user, "demo_session_id", demo_sid)
     user_resp = UserResponse.model_validate(target_user)
-    token = create_access_token(
-        data={
-            "sub": target_user.id,
-            "role": target_user.role,
-            "is_demo": True,
-            "demo_sid": demo_sid,
-        }
-    )
+    token = _issue_demo_token(target_user.id, target_user.role, demo_sid)
     _set_demo_cookie(response, token)
     return TokenResponse(access_token=token, user=user_resp)
 
@@ -233,7 +232,17 @@ async def switch_demo_scenario(
             status_code=400,
             detail=f"Unknown scenario '{payload.scenario}'. Expected one of {sorted(SCENARIO_DEFINITIONS.keys())}.",
         )
-    await apply_demo_scenario(db, payload.scenario, current_user)
+    async with operational_lock:
+        state = await db.get(DemoSessionState, "active")
+        if state and state.safety_lockout_active and payload.scenario != "unexpected":
+            raise HTTPException(
+                status_code=409,
+                detail=(
+                    "Active safety lockout (34 mm/hr unexpected coastal rainfall) cannot be bypassed via scenario switching. "
+                    "Complete Supervisor Review & Safety Clearance (Administrator/Analyst) or use Reset Demo."
+                ),
+            )
+        await apply_demo_scenario(db, payload.scenario, current_user)
     return await _build_demo_state_response(db, demo_sid)
 
 
@@ -243,7 +252,8 @@ async def trigger_demo_unexpected_rainfall(
     current_user: User = Depends(get_current_user),
 ):
     demo_sid = _require_demo_user(current_user)
-    await apply_demo_scenario(db, "unexpected", current_user)
+    async with operational_lock:
+        await apply_demo_scenario(db, "unexpected", current_user)
 
     loc_res = await db.execute(
         select(MonitoringLocation)
@@ -271,12 +281,14 @@ async def trigger_demo_unexpected_rainfall(
             "active_drain_entry_blocked": True,
         })
 
-    req_res = await db.execute(
-        select(Request)
-        .where(Request.request_type == "post_rainfall_inspection")
-        .order_by(desc(Request.created_at))
-        .limit(5)
-    )
+    latest_ev = (
+        await db.execute(select(RainEvent).where(RainEvent.event_type == "unexpected").order_by(desc(RainEvent.created_at)).limit(1))
+    ).scalar_one_or_none()
+
+    req_query = select(Request).where(Request.request_type == "post_rainfall_inspection")
+    if latest_ev is not None:
+        req_query = req_query.where(Request.source_event_id == latest_ev.id)
+    req_res = await db.execute(req_query.order_by(desc(Request.created_at)).limit(10))
     loc_name_map = {l.id: l.name for l in monitored}
     generated_requests = [
         {
@@ -288,10 +300,6 @@ async def trigger_demo_unexpected_rainfall(
         for r in req_res.scalars().all()
     ]
 
-    latest_ev = (
-        await db.execute(select(RainEvent).where(RainEvent.event_type == "unexpected").order_by(desc(RainEvent.created_at)).limit(1))
-    ).scalar_one_or_none()
-
     state_resp = await _build_demo_state_response(db, demo_sid)
     return {
         "state": state_resp.model_dump(),
@@ -299,15 +307,15 @@ async def trigger_demo_unexpected_rainfall(
             "id": latest_ev.id if latest_ev else "sim-unexpected",
             "event_type": "unexpected",
             "title": latest_ev.title if latest_ev else "Unexpected Coastal Rainfall (34 mm/hr)",
-            "start_time": (latest_ev.start_time.isoformat() if latest_ev else datetime.utcnow().isoformat()),
+            "start_time": (latest_ev.start_time.isoformat() if latest_ev else utc_now().isoformat()),
             "intensity_mm_hr": 34.0,
             "total_mm": latest_ev.total_mm if latest_ev else 47.6,
             "was_forecast": False,
             "forecast_deviation_mm": 45.9,
-            "affected_location_ids": state_resp.affected_requests,
+            "affected_location_ids": list(latest_ev.affected_location_ids or []) if latest_ev else [],
             "is_simulated_trigger": True,
             "notes": latest_ev.notes if latest_ev else "Safety lockout engaged.",
-            "created_at": datetime.utcnow().isoformat(),
+            "created_at": (latest_ev.created_at.isoformat() if latest_ev and latest_ev.created_at else utc_now().isoformat()),
         },
         "safety_protocol": (
             "SAFETY_LOCKOUT_ACTIVE (34 mm/hr Unexpected Coastal Rainfall): Active-drain manual entry is suspended until "
@@ -333,44 +341,53 @@ async def clear_demo_unexpected_rainfall(
                 "A timer expiring never authorizes drain entry."
             ),
         )
+    if not (payload.clearance_note and payload.clearance_note.strip()):
+        raise HTTPException(status_code=400, detail="Clearance note cannot be blank.")
 
-    state = await db.get(DemoSessionState, "active")
-    if state is None:
-        raise HTTPException(status_code=404, detail="Demo session state not found.")
+    async with operational_lock:
+        state = await db.get(DemoSessionState, "active")
+        if state is None:
+            raise HTTPException(status_code=404, detail="Demo session state not found.")
+        if not state.safety_lockout_active:
+            raise HTTPException(status_code=400, detail="No active unexpected rainfall safety lockout requires clearance.")
 
-    now = datetime.utcnow()
-    state = await apply_demo_scenario(db, "recovery", current_user, commit=False)
-    state.cleared_by = current_user.full_name
-    state.cleared_at = now
-    state.clearance_note = payload.clearance_note.strip()
-    state.updated_at = now
+        now = utc_now()
+        state = await apply_demo_scenario(db, "recovery", current_user, commit=False)
+        state.cleared_by = current_user.full_name
+        state.cleared_at = now
+        state.clearance_note = payload.clearance_note.strip()
+        state.updated_at = now
 
-    active_reqs = (
-        await db.execute(select(Request).where(Request.status.in_(["submitted", "approved", "assigned", "in_progress"])))
-    ).scalars().all()
-    for req in active_reqs:
-        hist = list(req.activity_history or [])
-        hist.append({
-            "action": "supervisor_safety_clearance_granted",
-            "by": current_user.full_name,
-            "note": payload.clearance_note.strip(),
-            "at": now.isoformat(),
-        })
-        req.activity_history = hist
-        req.updated_at = now
+        held_or_active_reqs = (
+            await db.execute(
+                select(Request).where(Request.status.in_(["safety_hold", "submitted", "approved", "assigned", "in_progress"]))
+            )
+        ).scalars().all()
+        for req in held_or_active_reqs:
+            hist = list(req.activity_history or [])
+            if req.status == "safety_hold":
+                req.status = "approved"
+            hist.append({
+                "action": "supervisor_safety_clearance_granted",
+                "by": current_user.full_name,
+                "note": payload.clearance_note.strip(),
+                "at": now.isoformat(),
+            })
+            req.activity_history = hist
+            req.updated_at = now
 
-    db.add(
-        AuditLog(
-            id=str(uuid.uuid4()),
-            user_id=current_user.id,
-            action="supervisor_safety_clearance_granted",
-            entity_type="demo_session",
-            entity_id=demo_sid,
-            details={"clearance_note": payload.clearance_note.strip(), "cleared_by": current_user.full_name},
-            timestamp=now,
+        db.add(
+            AuditLog(
+                id=str(uuid.uuid4()),
+                user_id=current_user.id,
+                action="supervisor_safety_clearance_granted",
+                entity_type="demo_session",
+                entity_id=demo_sid,
+                details={"clearance_note": payload.clearance_note.strip(), "cleared_by": current_user.full_name},
+                timestamp=now,
+            )
         )
-    )
-    await db.commit()
+        await db.commit()
     return await _build_demo_state_response(db, demo_sid)
 
 
@@ -409,4 +426,15 @@ async def reset_demo_session(
         shutil.rmtree(upload_demo_dir, ignore_errors=True)
 
     await seed_demo_database(db, role=active_role)
+    db.add(
+        AuditLog(
+            id=str(uuid.uuid4()),
+            user_id=current_user.id,
+            action="demo_sandbox_reset",
+            entity_type="demo_session",
+            entity_id=demo_sid,
+            details={"reset_type": "explicit_sandbox_reset", "restored_role": active_role},
+        )
+    )
+    await db.commit()
     return await _build_demo_state_response(db, demo_sid)

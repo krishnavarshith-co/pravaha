@@ -8,7 +8,7 @@ Creates:
 - Sample observations, risk assessments, requests, recovery records, and clearly labeled demo forecast.
 """
 
-from datetime import datetime, timedelta
+from datetime import timedelta
 import json
 import uuid
 
@@ -24,6 +24,7 @@ from app.models import (
     User,
 )
 from app.risk_engine import calculate_risk
+from app.time_utils import utc_now
 
 
 def get_seed_users():
@@ -205,7 +206,7 @@ def get_seed_locations():
 
 
 def get_seed_observations(operator_id: str):
-    now = datetime.utcnow()
+    now = utc_now()
     return [
         Observation(
             id="obs-seed-001",
@@ -285,7 +286,7 @@ def get_seed_observations(operator_id: str):
 
 
 def get_seed_risk_assessments():
-    now = datetime.utcnow()
+    now = utc_now()
     configs = [
         ("loc-004", 24.0, 12.0, 0.90, 0.80, "market"),
         ("loc-001", 24.0, 12.0, 0.75, 0.58, "commercial"),
@@ -319,7 +320,7 @@ def get_seed_risk_assessments():
 
 
 def get_seed_forecasts():
-    now = datetime.utcnow().replace(minute=0, second=0, microsecond=0)
+    now = utc_now().replace(minute=0, second=0, microsecond=0)
     entries = []
     for offset in range(-12, 36):
         t = now + timedelta(hours=offset)
@@ -363,7 +364,7 @@ def get_seed_forecasts():
 
 
 def get_seed_requests(admin_id: str, operator_id: str, analyst_id: str):
-    now = datetime.utcnow()
+    now = utc_now()
     return [
         Request(
             id="req-seed-001",
@@ -403,7 +404,7 @@ def get_seed_requests(admin_id: str, operator_id: str, analyst_id: str):
 
 
 def get_seed_recovery(operator_id: str, analyst_id: str):
-    now = datetime.utcnow()
+    now = utc_now()
     return [
         RecoveryRecord(
             id="rec-seed-001",
@@ -443,7 +444,7 @@ def get_seed_recovery(operator_id: str, analyst_id: str):
 
 
 def get_seed_rain_events(analyst_id: str):
-    now = datetime.utcnow()
+    now = utc_now()
     return [
         RainEvent(
             id="rain-seed-001",

@@ -1,4 +1,3 @@
-from datetime import datetime
 import json
 from typing import List, Optional
 import uuid
@@ -11,13 +10,14 @@ from app.auth import get_current_user, require_role
 from app.database import get_db
 from app.models import AuditLog, MonitoringLocation, RecoveryRecord, User
 from app.schemas import PartnerAcceptInput, RecoveryCreate, RecoveryResponse
+from app.time_utils import utc_now
 from app.uploads import save_validated_image
 
 router = APIRouter(prefix="/api/recovery", tags=["recovery"])
 
 
 def generate_recovery_number() -> str:
-    ts = datetime.utcnow().strftime("%y%m%d%H%M")
+    ts = utc_now().strftime("%y%m%d%H%M")
     return f"REC-{ts}-{uuid.uuid4().hex[:4].upper()}"
 
 
@@ -103,7 +103,7 @@ async def upload_evidence(
     urls = list(record.photo_evidence_urls or [])
     urls.append(url)
     record.photo_evidence_urls = urls
-    record.updated_at = datetime.utcnow()
+    record.updated_at = utc_now()
     db.add(
         AuditLog(
             id=str(uuid.uuid4()),
@@ -129,6 +129,12 @@ async def verify_record(
     if not record:
         raise HTTPException(status_code=404, detail="Recovery record not found.")
 
+    if record.verification_status == "verified" or record.weight_is_verified:
+        raise HTTPException(
+            status_code=409,
+            detail="Recovery batch is already verified; duplicate verification is blocked to prevent weight double counting.",
+        )
+
     if not record.photo_evidence_urls or len(record.photo_evidence_urls) == 0:
         raise HTTPException(
             status_code=400,
@@ -141,11 +147,12 @@ async def verify_record(
             detail="Cannot verify record without a positive measured weight entry.",
         )
 
+    now = utc_now()
     record.verification_status = "verified"
     record.weight_is_verified = True
     record.verified_by = current_user.id
-    record.verified_at = datetime.utcnow()
-    record.updated_at = datetime.utcnow()
+    record.verified_at = now
+    record.updated_at = now
 
     db.add(
         AuditLog(
@@ -188,12 +195,18 @@ async def partner_accept(
             detail="Partner acceptance requires both verified evidence and a valid receipt/handoff reference.",
         )
 
+    if record.partner_accepted:
+        raise HTTPException(
+            status_code=409,
+            detail="Partner acceptance has already been recorded for this recovery batch.",
+        )
+
     if payload.transfer_destination:
         record.transfer_destination = payload.transfer_destination.strip()
     record.partner_accepted = True
     record.partner_acceptance_evidence = payload.evidence_url or (record.photo_evidence_urls[0] if record.photo_evidence_urls else None)
     record.receipt_reference = payload.receipt_reference.strip()
-    record.updated_at = datetime.utcnow()
+    record.updated_at = utc_now()
 
     db.add(
         AuditLog(

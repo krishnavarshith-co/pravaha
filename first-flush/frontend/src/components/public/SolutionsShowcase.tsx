@@ -174,7 +174,7 @@ export function SolutionsShowcase() {
                 <>
                   <div className="preview-caption">
                     <CloudRain size={16} />
-                    <span>Illustrative forecast · 24 mm/hr / 12 dry days</span>
+                    <span>Illustrative forecast · 26 mm/hr / 12 dry days</span>
                   </div>
                   <div className="weather-spark" aria-hidden="true">
                     {[10, 14, 12, 25, 46, 80, 100, 75, 50, 30, 18, 12].map(
@@ -189,7 +189,7 @@ export function SolutionsShowcase() {
                   {CATCHMENT_NODES.filter((n) => n.isMonitored)
                     .map((node) => ({
                       node,
-                      risk: calculateCatchmentRisk(node, 24, 12, "forecast"),
+                      risk: calculateCatchmentRisk(node, 26, 12, "forecast"),
                     }))
                     .sort((a, b) => b.risk.totalScore - a.risk.totalScore)
                     .slice(0, 3)

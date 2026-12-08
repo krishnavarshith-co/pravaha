@@ -72,9 +72,13 @@ test.describe("PRAVAHA Interactive Demo & Presentation Experience (End-to-End)",
     await expect(page.locator("main").getByText("26 mm/hr")).toBeVisible();
     await expect(page.locator("main").getByText("12 days")).toBeVisible();
 
-    // Stage 04 Digital Twin
+    // Stage 04 Digital Twin (verify Hide & Next Presentation buttons work above Leaflet map!)
     await page.getByTestId("presentation-next-btn").click();
     await expect(page).toHaveURL(/\/digital-twin/);
+    await page.getByTestId("hide-presentation-guide-btn").click();
+    await expect(page.getByTestId("presentation-guide-collapsed")).toBeVisible();
+    await page.getByTestId("show-presentation-guide-btn").click();
+    await expect(page.getByTestId("presentation-guide-panel")).toBeVisible();
 
     // Stage 05 RainClock interactive lead tightening
     await page.getByTestId("presentation-next-btn").click();
@@ -84,17 +88,22 @@ test.describe("PRAVAHA Interactive Demo & Presentation Experience (End-to-End)",
     await page.getByRole("button", { name: "1h 00m Critical" }).click();
     await expect(page.locator("main").getByText("1 hrs")).toBeVisible();
 
-    // Stage 06 Unexpected Rainfall -> Simulate Unexpected Rainfall -> Safety Lockout -> Supervisor Clearance
+    // Stage 06 Unexpected Rainfall -> Simulate Unexpected Rainfall -> Safety Lockout -> Disabled Bypass -> Requests Hold -> Supervisor Clearance
     await page.getByTestId("presentation-next-btn").click();
     await expect(page).toHaveURL(/\/unexpected-rainfall/);
     await page.getByTestId("simulate-unexpected-rainfall-btn").click();
     await expect(page.getByTestId("demo-safety-lockout-pill")).toContainText("34 mm/hr");
+    await expect(page.getByTestId("scenario-btn-normal")).toBeDisabled();
+    await expect(page.getByTestId("scenario-btn-forecast")).toBeDisabled();
+    await expect(page.getByTestId("scenario-btn-recovery")).toBeDisabled();
     await expect(page.getByTestId("supervisor-clearance-panel")).toBeVisible();
     await page.screenshot({ path: path.join(QA_SCREENSHOT_DIR, `unexpected-lockout-${test.info().project.name}.png`) });
 
-    // Confirm RainClock respects safety lockout while active
+    // Confirm RainClock & Requests enforce safety lockout/hold while active
     await page.goto("/rainclock");
     await expect(page.locator("main").getByText(/Safety lockout active/i).first()).toBeVisible();
+    await page.goto("/requests");
+    await expect(page.locator('main td[data-label="Status"]').filter({ hasText: /safety hold/i }).first()).toBeVisible();
 
     // Return to Unexpected Rainfall & complete Supervisor Clearance
     await page.goto("/unexpected-rainfall");
@@ -173,5 +182,103 @@ test.describe("PRAVAHA Interactive Demo & Presentation Experience (End-to-End)",
     await page.getByRole("button", { name: /^Analyst/ }).click();
     await expect(page).toHaveURL(/\/dashboard$/);
     await expect(page.getByTestId("demo-role-switcher")).toHaveValue("analyst");
+  });
+
+  test("3. Simultaneous isolated browser sessions remain independent across mutations", async ({
+    browser,
+  }) => {
+    const ctxA = await browser.newContext();
+    const ctxB = await browser.newContext();
+    const pageA = await ctxA.newPage();
+    const pageB = await ctxB.newPage();
+
+    try {
+      await pageA.goto("/sign-in");
+      await pageA.getByRole("button", { name: /^Administrator/ }).click();
+      await expect(pageA).toHaveURL(/\/dashboard$/);
+
+      await pageB.goto("/sign-in");
+      await pageB.getByRole("button", { name: /^Analyst/ }).click();
+      await expect(pageB).toHaveURL(/\/dashboard$/);
+
+      // Mutate Session A (Unexpected Rainfall + Verify REC-DEMO-001)
+      await pageA.getByTestId("scenario-btn-unexpected").click();
+      await expect(pageA.getByTestId("demo-safety-lockout-pill")).toBeVisible();
+
+      // Reload Session B -> must remain clean without safety lockout
+      await pageB.reload();
+      await expect(pageB.getByTestId("demo-workspace-bar")).toBeVisible();
+      await expect(pageB.getByTestId("demo-safety-lockout-pill")).toHaveCount(0);
+      await expect(pageB.getByTestId("scenario-btn-forecast")).toHaveAttribute("aria-pressed", "true");
+    } finally {
+      await ctxA.close();
+      await ctxB.close();
+    }
+  });
+
+  test("4. Offline fallback mode (external hosts blocked), notifications, command palette, and auxiliary routes", async ({
+    page,
+  }) => {
+    test.setTimeout(90_000);
+    const pageErrors: string[] = [];
+    page.on("pageerror", (e) => pageErrors.push(e.message));
+
+    await page.goto("/forgot-password");
+    await expect(page.locator("h1")).toBeVisible();
+    await page.goto("/image-credits");
+    await expect(page.getByRole("heading", { name: /Photography & 3D attribution/i })).toBeVisible();
+
+    // Block all external internet hosts to verify offline competition backup behavior.
+    await page.route("**/*", (route) => {
+      const url = route.request().url();
+      if (
+        url.startsWith("http://127.0.0.1") ||
+        url.startsWith("http://localhost") ||
+        url.startsWith("data:") ||
+        url.startsWith("blob:")
+      ) {
+        return route.continue();
+      }
+      return route.abort();
+    });
+
+    await page.goto("/sign-in");
+    await page.getByRole("button", { name: /Launch Presentation Demo/ }).click();
+    await expect(page).toHaveURL(/\/dashboard/);
+
+    // Verify notification queue popover and command palette shortcut
+    await page.getByRole("button", { name: "View operational alerts" }).click();
+    await expect(page.getByText(/Operational Queue/i)).toBeVisible();
+    await page.getByRole("button", { name: "Close", exact: true }).click();
+    await page.getByRole("button", { name: "Open quick command palette" }).click();
+    await expect(page.getByPlaceholder(/Jump to location|Search/i)).toBeVisible();
+    await page.keyboard.press("Escape");
+
+    // Forecast Sync handles offline external weather API cleanly without losing scenario chart
+    await page.goto("/forecast-intelligence");
+    await expect(page.getByRole("heading", { name: /Forecast & Risk Intelligence/i })).toBeVisible();
+    const syncBtn = page.getByRole("button", { name: /Sync Live Open-Meteo/i });
+    if (await syncBtn.isVisible().catch(() => false)) {
+      await syncBtn.click();
+    }
+
+    // With Presentation Guide STILL EXPANDED, 3D Environment and Network Topology work 100% locally offline
+    await page.goto("/digital-twin");
+    await page.getByRole("button", { name: "3D Environment", exact: true }).click();
+    await expect(page.locator(".atlas-district canvas")).toBeVisible({ timeout: 45_000 });
+    await page.getByRole("button", { name: "Network Topology", exact: true }).click();
+    await expect(page.locator(".atlas-topology svg")).toBeVisible();
+    await page.getByRole("button", { name: "Geographic Context", exact: true }).click();
+    await expect(page.locator(".leaflet-container")).toBeVisible();
+
+    // Daily Monitoring Inspect Photos + AI unavailability works offline without crashes
+    await page.goto("/daily-monitoring");
+    await page.getByRole("button", { name: /Inspect Photos/i }).first().click();
+    await expect(page.getByText(/Field Evidence & AI Photo Review/i)).toBeVisible();
+    await page.getByRole("button", { name: /Close modal/i }).click();
+
+    await page.getByRole("button", { name: "Sign out", exact: true }).click();
+    await expect(page).toHaveURL(/\/sign-in/);
+    expect(pageErrors).toEqual([]);
   });
 });

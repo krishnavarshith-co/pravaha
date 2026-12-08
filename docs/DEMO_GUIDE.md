@@ -49,7 +49,7 @@ The **Guided Presentation Mode** (`PresentationGuide.tsx`) stays persistent acro
 
 ## 4. Scenario Switcher Presets
 
-The **Demo Workspace Bar** allows instant switching (`POST /api/demo/scenario`) across four coherent states:
+The **Demo Workspace Bar** allows instant switching (`POST /api/demo/scenario`) across four coherent states (when `unexpected` safety lockout is active, switching back to other scenarios is blocked with `409 Conflict` until cleared via **Supervisor Review & Safety Clearance** or **Reset Demo**):
 
 | Scenario Key | Label | Observed Rain | Forecast Peak | Dry Days | Lead Window | Safety Lockout |
 | --- | --- | ---: | ---: | ---: | ---: | :---: |
@@ -57,3 +57,26 @@ The **Demo Workspace Bar** allows instant switching (`POST /api/demo/scenario`) 
 | `forecast` | Forecast Rainfall *(default)* | `0.8 mm/hr` | `26.0 mm/hr` | `12 d` | `3.5 h` | Clear |
 | `unexpected` | Unexpected Rainfall | `34.0 mm/hr` | `34.0 mm/hr` | `12 d` | `0.0 h` | **Engaged** |
 | `recovery` | Post-Rain Recovery | `0.4 mm/hr` | `2.0 mm/hr` | `0 d` | `6.0 h` | Cleared |
+
+---
+
+## 5. Offline Competition Backup Runbook
+
+PRAVAHA is designed so the entire Techfest InnovateX demonstration works cleanly even on congested venue Wi-Fi or completely offline without external Open-Meteo or Gemini Vision APIs:
+
+1. **Start Local Backend (Isolated Local SQLite):**
+   ```bash
+   cd first-flush/backend
+   ./venv/bin/uvicorn main:app --host 127.0.0.1 --port 8000
+   ```
+   Verify health locally: `curl -sf http://127.0.0.1:8000/api/health`
+2. **Start Local Production Frontend:**
+   ```bash
+   cd first-flush/frontend
+   BACKEND_URL=http://127.0.0.1:8000 npm run build && BACKEND_URL=http://127.0.0.1:8000 npm start
+   ```
+3. **Offline Behavior Guarantees:**
+   - **Demo Seeded Telemetry & Maps:** Deterministic 48-hour Mumbai forecast, 5 monitored drains (`MUM-DR-001`..`005`), 2 supporting nodes, before/after sample PNGs, and all WebGL 3D assets load locally from FastAPI + Next.js with zero third-party requests required.
+   - **External Forecast Sync:** When Open-Meteo is unreachable, `/api/forecast/sync-open-meteo` preserves existing seeded scenario records without fabricating live weather (`synced: false`).
+   - **Vision Screening:** When Gemini/OpenAI keys are unset or external API calls are blocked, `/api/vision/analyze/{id}` reports `available: false` / `inference_error` honestly while full manual field categorization remains active.
+   - **Map Tiles Offline:** Switching `/digital-twin` to `Geographic Context` when map tiles are offline degrades cleanly with a `Retry tiles` button while `3D Environment` and `Network Topology` run 100% locally.

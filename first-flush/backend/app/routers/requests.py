@@ -1,4 +1,3 @@
-from datetime import datetime
 from typing import List, Optional
 import uuid
 
@@ -8,24 +7,28 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.auth import get_current_user
 from app.database import get_db
-from app.models import AuditLog, MonitoringLocation, Request, User
+from app.models import AuditLog, DemoSessionState, MonitoringLocation, RainEvent, Request, User
 from app.schemas import RequestCreate, RequestResponse, RequestUpdate
+from app.time_utils import utc_now
 
 router = APIRouter(prefix="/api/requests", tags=["requests"])
 
 VALID_TRANSITIONS = {
     "draft": ["submitted", "cancelled"],
     "submitted": ["under_review", "rejected", "cancelled"],
-    "under_review": ["approved", "rejected"],
-    "approved": ["assigned", "cancelled"],
-    "assigned": ["in_progress", "cancelled"],
-    "in_progress": ["evidence_pending", "closed"],
+    "under_review": ["approved", "safety_hold", "rejected"],
+    "approved": ["assigned", "safety_hold", "cancelled"],
+    "assigned": ["in_progress", "safety_hold", "cancelled"],
+    "in_progress": ["evidence_pending", "safety_hold", "closed"],
+    "safety_hold": ["approved", "assigned", "cancelled"],
     "evidence_pending": ["verified", "in_progress"],
     "verified": ["closed"],
     "closed": [],
     "rejected": [],
     "cancelled": [],
 }
+
+ACTIVE_DRAIN_EXECUTION_STATUSES = {"approved", "assigned", "in_progress", "evidence_pending", "verified", "closed"}
 
 VALID_TYPES = {
     "inspection",
@@ -37,7 +40,7 @@ VALID_TYPES = {
 
 
 def generate_request_number() -> str:
-    ts = datetime.utcnow().strftime("%y%m%d%H%M")
+    ts = utc_now().strftime("%y%m%d%H%M")
     return f"REQ-{ts}-{uuid.uuid4().hex[:4].upper()}"
 
 
@@ -90,7 +93,7 @@ async def create_request(
                 "action": "created",
                 "by": current_user.full_name,
                 "role": current_user.role,
-                "at": datetime.utcnow().isoformat(),
+                "at": utc_now().isoformat(),
             }
         ],
     )
@@ -110,6 +113,23 @@ async def create_request(
     return RequestResponse.model_validate(req)
 
 
+async def _is_safety_lockout_active(db: AsyncSession, current_user: User) -> bool:
+    if getattr(current_user, "is_demo", False):
+        demo_state = await db.get(DemoSessionState, "active")
+        return bool(demo_state and demo_state.safety_lockout_active)
+    now = utc_now()
+    active_ev = (
+        await db.execute(
+            select(RainEvent.id)
+            .where(RainEvent.is_simulated_trigger == False)
+            .where(RainEvent.start_time <= now)
+            .where((RainEvent.end_time == None) | (RainEvent.end_time > now))
+            .limit(1)
+        )
+    ).first()
+    return active_ev is not None
+
+
 @router.put("/{request_id}", response_model=RequestResponse)
 async def update_request(
     request_id: str,
@@ -123,6 +143,7 @@ async def update_request(
         raise HTTPException(status_code=404, detail="Request not found.")
 
     history = list(req.activity_history or [])
+    lockout_active = await _is_safety_lockout_active(db, current_user)
 
     if data.status and data.status != req.status:
         allowed = VALID_TRANSITIONS.get(req.status, [])
@@ -138,6 +159,24 @@ async def update_request(
                 detail=f"Only Administrators or Analysts may set status to '{data.status}'.",
             )
 
+        if req.status == "safety_hold" and current_user.role not in ("admin", "analyst"):
+            raise HTTPException(
+                status_code=403,
+                detail="Only Administrators or Analysts may resume or modify a request in safety_hold.",
+            )
+
+        if lockout_active:
+            if req.status == "safety_hold" and data.status != "cancelled":
+                raise HTTPException(
+                    status_code=409,
+                    detail="Safety lockout active: complete Supervisor Safety Clearance before resuming tasks from safety_hold.",
+                )
+            if req.request_type == "preventive_cleaning" and data.status in ACTIVE_DRAIN_EXECUTION_STATUSES:
+                raise HTTPException(
+                    status_code=409,
+                    detail="Safety lockout active: active-drain preventive cleaning transitions are blocked until supervisor clearance.",
+                )
+
         req.status = data.status
         history.append(
             {
@@ -145,7 +184,7 @@ async def update_request(
                 "by": current_user.full_name,
                 "role": current_user.role,
                 "comment": data.comment,
-                "at": datetime.utcnow().isoformat(),
+                "at": utc_now().isoformat(),
             }
         )
 
@@ -160,7 +199,7 @@ async def update_request(
                 "action": "assigned",
                 "by": current_user.full_name,
                 "assigned_to_name": assignee.full_name,
-                "at": datetime.utcnow().isoformat(),
+                "at": utc_now().isoformat(),
             }
         )
 
@@ -172,7 +211,7 @@ async def update_request(
         req.priority = data.priority
 
     req.activity_history = history
-    req.updated_at = datetime.utcnow()
+    req.updated_at = utc_now()
 
     db.add(
         AuditLog(

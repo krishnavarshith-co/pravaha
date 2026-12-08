@@ -1,5 +1,4 @@
 import base64
-from datetime import datetime
 import json
 import os
 import uuid
@@ -13,9 +12,33 @@ from app.auth import get_current_user
 from app.config import get_settings
 from app.database import get_db
 from app.models import AuditLog, Observation, User
+from app.time_utils import utc_now
 
 router = APIRouter(prefix="/api/vision", tags=["vision"])
 settings = get_settings()
+_BACKEND_DEMO_ASSETS_DIR = os.path.abspath(
+    os.path.join(os.path.dirname(__file__), "..", "..", "demo_assets")
+)
+_FRONTEND_DEMO_ASSETS_DIR = os.path.abspath(
+    os.path.join(os.path.dirname(__file__), "..", "..", "..", "frontend", "public", "assets", "demo")
+)
+
+
+def _resolve_observation_photo_path(photo_url: str) -> str:
+    if photo_url.startswith("/assets/demo/"):
+        filename = os.path.basename(photo_url)
+        for base_dir in (_BACKEND_DEMO_ASSETS_DIR, _FRONTEND_DEMO_ASSETS_DIR):
+            candidate = os.path.abspath(os.path.join(base_dir, filename))
+            if candidate.startswith(base_dir + os.sep) and os.path.isfile(candidate):
+                return candidate
+        raise HTTPException(status_code=404, detail="Demonstration sample image file not found on disk.")
+
+    upload_root = os.path.abspath(settings.UPLOAD_DIR)
+    rel_path = photo_url.lstrip("/").replace("uploads/", "", 1)
+    file_path = os.path.abspath(os.path.join(upload_root, rel_path))
+    if not file_path.startswith(upload_root + os.sep) or not os.path.isfile(file_path):
+        raise HTTPException(status_code=404, detail="Uploaded image file not found on disk.")
+    return file_path
 
 
 @router.get("/status")
@@ -61,11 +84,8 @@ async def analyze_observation_photo(
             "observation_id": observation_id,
         }
 
-    # Resolve safe path inside UPLOAD_DIR
-    rel_path = photo_url.lstrip("/").replace("uploads/", "", 1)
-    file_path = os.path.abspath(os.path.join(settings.UPLOAD_DIR, rel_path))
-    if not file_path.startswith(os.path.abspath(settings.UPLOAD_DIR)) or not os.path.exists(file_path):
-        raise HTTPException(status_code=404, detail="Uploaded image file not found on disk.")
+    # Resolve safe path inside UPLOAD_DIR or bundled demo_assets
+    file_path = _resolve_observation_photo_path(photo_url)
 
     with open(file_path, "rb") as f:
         img_bytes = f.read()
@@ -81,14 +101,14 @@ async def analyze_observation_photo(
         "areas_requiring_manual_review (list of strings), summary (str)."
     )
 
-    now = datetime.utcnow()
+    now = utc_now()
     try:
         if settings.GEMINI_API_KEY:
             model_id = "gemini-2.5-flash"
             async with httpx.AsyncClient(timeout=20.0) as client:
                 r = await client.post(
                     f"https://generativelanguage.googleapis.com/v1beta/models/{model_id}:generateContent",
-                    params={"key": settings.GEMINI_API_KEY},
+                    headers={"x-goog-api-key": settings.GEMINI_API_KEY},
                     json={
                         "contents": [{
                             "parts": [

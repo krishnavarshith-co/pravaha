@@ -34,7 +34,7 @@ async function apiFetch<T>(url: string, options: RequestInit = {}): Promise<T> {
 
   if (res.status === 401 && !url.startsWith("/api/auth/")) {
     if (typeof window !== "undefined") {
-      window.location.assign("/sign-in");
+      window.dispatchEvent(new CustomEvent("pravaha:session-expired"));
     }
     throw new Error("Session expired. Please sign in again.");
   }

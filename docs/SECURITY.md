@@ -15,7 +15,7 @@ PRAVAHA enforces server-side authorization, isolated demonstration databases, hu
 ### Server-Side Role-Based Access Control (RBAC)
 All privileged operations enforce `require_role("admin", "analyst")` on the FastAPI backend—never trusting UI visibility alone:
 - `POST /api/rainclock/dispatch` -> `Admin` / `Analyst` only (`403` for `field_operator`).
-- `PUT /api/requests/{id}` setting `approved`, `rejected`, or `verified` -> `Admin` / `Analyst` only (`403` for `field_operator`).
+- `PUT /api/requests/{id}` setting `approved`, `rejected`, `verified`, or modifying/exiting `safety_hold` -> `Admin` / `Analyst` only (`403` for `field_operator`); transitioning `preventive_cleaning` to `approved`/`assigned`/`in_progress` or exiting `safety_hold` during active lockout returns `409 Conflict`.
 - `PUT /api/recovery/{id}/verify` & `PUT /api/recovery/{id}/partner-accept` -> `Admin` / `Analyst` only.
 - `POST /api/demo/unexpected-rainfall/clear` -> Demo `Admin` / `Analyst` only.
 
@@ -32,7 +32,7 @@ All privileged operations enforce `require_role("admin", "analyst")` on the Fast
 ### Per-Session Demo Database Isolation ([database.py](../first-flush/backend/app/database.py))
 - Validates demo session IDs strictly with `^[a-f0-9]{16,64}$`.
 - Resolves isolated SQLite paths strictly inside `demo_sessions/` (`os.path.abspath` containment guard) so demonstration actions (triggers, clearances, uploads, resets) can never read or modify production `firstflush.db` records.
-- Idle cached SQLAlchemy demo engines are disposed automatically after `6 hours` or when cache exceeds `24` entries, and closed cleanly on application shutdown.
+- Idle cached SQLAlchemy demo engines are evicted after `30 minutes` (`_DEMO_ENGINE_CACHE_TTL_SEC`) or when cache exceeds `24` LRU entries, and closed cleanly on shutdown; demo JWTs, SQLite session files (`demo_sessions/`), and per-session `uploads/demo/<sid>/` directories are bounded by a `6 hour` (`DEMO_SESSION_TTL_SEC`) lifetime and `64`-session disk cap swept on startup and cache pruning.
 
 ### Rate Limiting & Audit Trails
 - In-memory sliding window (`30 req / 60s` per IP) protects `/api/auth/login` and `/api/auth/register`.
@@ -42,7 +42,7 @@ All privileged operations enforce `require_role("admin", "analyst")` on the Fast
 
 ## 2. Operational & Environmental Safety Safeguards
 - **Human-in-the-Loop Dispatch:** Automated plans never dispatch crews autonomously (`human_approved: true` required).
-- **Active-Rain Lockout:** Neither timer expiration nor UI state resets reopen active-drain entry after unexpected rain; Supervisor clearance requires explicit `verified_runoff_subsided: true` confirmation and an audit trail note.
+- **Active-Rain Lockout:** Neither scenario switching (`409 Conflict`) nor direct request updates reopen active-drain entry after unexpected rain (`preventive_cleaning` requests transition to `safety_hold`); Supervisor clearance requires explicit `verified_runoff_subsided: true` confirmation and an audit trail note (`POST /api/demo/reset` is explicitly audited as `demo_sandbox_reset` rather than operational safety clearance).
 - **Evidence-Gated Recovery Accounting:** Measured weights remain `unverified` (`0.0 kg` verified recovery) until photographic evidence and positive weight verification pass; partner handoff further requires verified status plus non-empty `receipt_reference`.
 
 ---

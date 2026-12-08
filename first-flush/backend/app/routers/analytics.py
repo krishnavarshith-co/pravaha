@@ -63,7 +63,7 @@ async def get_summary(
     partner_accepted_count = sum(1 for r in recoveries if r.partner_accepted)
     partner_accepted_kg = sum((r.measured_weight_kg or 0.0) for r in recoveries if r.partner_accepted)
 
-    pending_statuses = {"draft", "submitted", "under_review", "approved", "assigned", "in_progress", "evidence_pending"}
+    pending_statuses = {"draft", "submitted", "under_review", "approved", "assigned", "in_progress", "safety_hold", "evidence_pending"}
     pending_requests = sum(1 for r in requests if r.status in pending_statuses)
     completed_requests = sum(1 for r in requests if r.status in {"verified", "closed"})
     completion_rate = round((completed_requests / len(requests)) * 100, 1) if requests else 0.0
@@ -136,6 +136,7 @@ async def get_summary(
         "approved",
         "assigned",
         "in_progress",
+        "safety_hold",
         "evidence_pending",
         "verified",
         "closed",
@@ -157,12 +158,13 @@ async def get_summary(
     avg_blockage = round(sum(blockages) / len(blockages), 1) if blockages else 0.0
 
     # RainClock feasibility snapshot derived from actual DB state + scenario window
-    from datetime import datetime, timedelta
+    from datetime import timedelta
+    from app.time_utils import utc_now
     lead_hours = float(demo_state.forecast_lead_hours) if demo_state and demo_state.forecast_lead_hours is not None else 3.5
     lockout_active = bool(demo_state.safety_lockout_active) if demo_state else False
     rc_plan = schedule_interventions(
         locations=rainclock_loc_inputs,
-        rainfall_start=datetime.utcnow() + timedelta(hours=max(lead_hours, 0.0)),
+        rainfall_start=utc_now() + timedelta(hours=max(lead_hours, 0.0)),
         num_teams=2,
         inspection_duration_min=25,
         cleaning_duration_min=55,

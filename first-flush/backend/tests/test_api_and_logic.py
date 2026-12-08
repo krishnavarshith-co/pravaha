@@ -13,6 +13,7 @@ os.environ["UPLOAD_DIR"] = tempfile.mkdtemp(prefix="ff_uploads_")
 from app.database import init_db  # noqa: E402
 from app.rainclock import schedule_interventions  # noqa: E402
 from app.risk_engine import calculate_risk, get_risk_category  # noqa: E402
+from app.time_utils import utc_now  # noqa: E402
 from main import app, seed_initial_data  # noqa: E402
 
 
@@ -142,7 +143,7 @@ async def test_end_to_end_api_workflows():
         # 5. Reject negative weight on observation
         bad_obs = await client.post("/api/observations", headers=op_headers, json={
             "location_id": "loc-001",
-            "observation_date": datetime.utcnow().isoformat(),
+            "observation_date": utc_now().isoformat(),
             "measured_weight_kg": -4.5,
             "weight_is_measured": True,
             "status": "submitted",
@@ -152,7 +153,7 @@ async def test_end_to_end_api_workflows():
         # 6. Create valid observation + upload valid PNG image + check vision unavailable state
         good_obs = await client.post("/api/observations", headers=op_headers, json={
             "location_id": "loc-003",
-            "observation_date": datetime.utcnow().isoformat(),
+            "observation_date": utc_now().isoformat(),
             "drainage_condition": "partially_blocked",
             "blockage_percentage": 45.0,
             "plastic_accumulation": "heavy",
@@ -200,7 +201,7 @@ async def test_end_to_end_api_workflows():
         # 8. Recovery verification requires photo evidence
         rec_res = await client.post("/api/recovery", headers=op_headers, json={
             "location_id": "loc-001",
-            "collection_date": datetime.utcnow().isoformat(),
+            "collection_date": utc_now().isoformat(),
             "material_categories": ["PET bottles"],
             "measured_weight_kg": 9.25,
         })
@@ -228,11 +229,11 @@ async def test_end_to_end_api_workflows():
         assert pa_res.status_code == 200
         assert pa_res.json()["partner_accepted"] is True
 
-        # 9. Unexpected rainfall endpoint creates post-rain inspection requests & blocks active-drain entry
+        # 9. Unexpected rainfall endpoint creates post-rain inspection requests & places active cleaning on safety_hold
         unexp_res = await client.post("/api/forecast/unexpected-rainfall", headers=adm_headers, json={
             "event_type": "unexpected",
             "title": "QA Sudden Squall",
-            "start_time": datetime.utcnow().isoformat(),
+            "start_time": utc_now().isoformat(),
             "intensity_mm_hr": 32.0,
             "total_mm": 40.0,
             "is_simulated_trigger": True,
@@ -240,6 +241,7 @@ async def test_end_to_end_api_workflows():
         assert unexp_res.status_code == 200
         assert "ACTIVE_DRAIN_ENTRY_SUSPENDED" in unexp_res.json()["safety_protocol"]
         assert len(unexp_res.json()["generated_requests"]) >= 1
+        assert (await client.get(f"/api/requests/{req_id}", headers=adm_headers)).json()["status"] == "safety_hold"
 
 @pytest.mark.asyncio
 async def test_rainclock_signed_dispatch_rejects_tampering_replay_and_overlap():
@@ -248,7 +250,7 @@ async def test_rainclock_signed_dispatch_rejects_tampering_replay_and_overlap():
     async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
         login = await client.post("/api/auth/login", json={"email": "admin@firstflush.demo", "password": "Admin@123456"})
         headers = {"Authorization": f"Bearer {login.json()['access_token']}"}
-        inputs = {"rainfall_start_time": (datetime.utcnow() + timedelta(hours=5)).isoformat(), "num_teams": 2}
+        inputs = {"rainfall_start_time": (utc_now() + timedelta(hours=5)).isoformat(), "num_teams": 2}
         plan = (await client.post("/api/rainclock/plan", json=inputs, headers=headers)).json()
         assert (await client.get("/api/auth/me", headers={"Authorization": f"Bearer {plan['plan_token']}"})).status_code == 401
         tasks = [task for crew in plan["assignments"] for task in crew["tasks"]]

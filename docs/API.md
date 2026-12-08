@@ -36,10 +36,10 @@ All API endpoints are served by the FastAPI application ([main.py](../first-flus
 | `POST` | `/api/demo/start` | Public | Provisions new UUID `demo_sid`, creates/seeds isolated SQLite DB with Mumbai First Flush Scenario, returns `TokenResponse` for `role` (`admin` \| `field_operator` \| `analyst`). |
 | `GET` | `/api/demo/state` | Demo Session | Returns `DemoStateResponse` (`scenario_key`, `safety_lockout_active`, `supervisor_cleared`, weather metrics, active requests, recent audit entries). |
 | `POST` | `/api/demo/role` | Demo Session | Issues fresh demo token scoped to target role within the same isolated `demo_sid` DB (`400` invalid role). |
-| `POST` | `/api/demo/scenario` | Demo Session | Switches active scenario across `normal`, `forecast`, `unexpected`, `recovery`; updates forecast timeline, recomputes station risks, engages lockout for `unexpected`. |
-| `POST` | `/api/demo/unexpected-rainfall/trigger` | Demo Session | Applies `unexpected` (`34 mm/hr`) scenario, suspends active-drain work, generates `post_rainfall_inspection` tasks, and returns event + safety banner. |
-| `POST` | `/api/demo/unexpected-rainfall/clear` | Demo Admin / Analyst | Requires `verified_runoff_subsided: true` (`400` if false); transitions session via `apply_demo_scenario("recovery")` and records clearance metadata + audit log (`403` for `field_operator`). |
-| `POST` | `/api/demo/reset` | Demo Session | Disposes demo engine, deletes per-session DB + demo uploads, re-seeds initial deterministic Mumbai `forecast` baseline (`200`). |
+| `POST` | `/api/demo/scenario` | Demo Session | Switches active scenario across `normal`, `forecast`, `unexpected`, `recovery`; returns `409 Conflict` when attempting to exit active `unexpected` lockout without supervisor clearance; updates forecast timeline and recomputes station risks. |
+| `POST` | `/api/demo/unexpected-rainfall/trigger` | Demo Session | Idempotently activates `unexpected` (`34 mm/hr`) lockout, places active `preventive_cleaning` requests into `safety_hold`, generates non-duplicated `post_rainfall_inspection` requests linked via `source_event_id`, and returns event + safety banner. |
+| `POST` | `/api/demo/unexpected-rainfall/clear` | Demo Admin / Analyst | Requires active lockout and `verified_runoff_subsided: true` (`400` otherwise); transitions via `apply_demo_scenario("recovery")`, restores `safety_hold` requests to `approved`, and records clearance audit entry (`403` for `field_operator`). |
+| `POST` | `/api/demo/reset` | Demo Session | Disposes demo engine, deletes per-session DB + demo uploads, re-seeds initial deterministic Mumbai `forecast` baseline (`200`), and records explicit `demo_sandbox_reset` audit entry. |
 
 ### Example Request & Response (`POST /api/demo/start`)
 
@@ -128,7 +128,7 @@ All API endpoints are served by the FastAPI application ([main.py](../first-flus
 | `POST` | `/api/forecast/sync-open-meteo` | Authenticated | Pulls live hourly precipitation & meteorological series from Open-Meteo (`latitude=19.0760`, `longitude=72.8777`); falls back without fabricating live records if unreachable (`synced: false`). |
 | `GET` | `/api/forecast/rain-events` | Authenticated | Lists recorded forecast/observed/unexpected rain events (`limit=20`). |
 | `POST` | `/api/forecast/rain-events` | Authenticated | Logs a `RainEvent` (`201`). |
-| `POST` | `/api/forecast/unexpected-rainfall` | Authenticated | Triggers Unexpected Rainfall Response: reassesses vulnerable stations under active rain, creates `post_rainfall_inspection` requests, and returns `ACTIVE_DRAIN_ENTRY_SUSPENDED` protocol summary. |
+| `POST` | `/api/forecast/unexpected-rainfall` | Authenticated | Triggers Unexpected Rainfall Response: reassesses vulnerable stations under active rain, idempotently creates open `post_rainfall_inspection` requests (skipping duplicates per station), and returns `ACTIVE_DRAIN_ENTRY_SUSPENDED` protocol summary. |
 
 ---
 
@@ -139,10 +139,10 @@ All API endpoints are served by the FastAPI application ([main.py](../first-flus
 | `GET` | `/api/requests` | Authenticated | Lists requests filtered by `status`, `request_type`, `location_id`. |
 | `POST` | `/api/requests` | Authenticated | Creates `draft` request (`inspection`, `preventive_cleaning`, `post_rainfall_inspection`, `evidence_verification`, `material_handoff`). |
 | `GET` | `/api/requests/{id}` | Authenticated | Fetches single request (`404`). |
-| `PUT` | `/api/requests/{id}` | Authenticated (Role-gated states) | Applies validated transitions; setting `status` to `approved`, `rejected`, or `verified` requires `admin` or `analyst` (`403` for `field_operator`). Appends immutable `activity_history` and `AuditLog`. |
+| `PUT` | `/api/requests/{id}` | Authenticated (Role-gated states) | Applies validated transitions; setting `status` to `approved`, `rejected`, or `verified`, or exiting `safety_hold`, requires `admin` or `analyst` (`403` for `field_operator`); advancing `preventive_cleaning` or leaving `safety_hold` under active safety lockout returns `409 Conflict`. Appends immutable `activity_history` and `AuditLog`. |
 
 **Validated Transitions (`VALID_TRANSITIONS`):**
-`draft` -> `submitted | cancelled`; `submitted` -> `under_review | rejected | cancelled`; `under_review` -> `approved | rejected`; `approved` -> `assigned | cancelled`; `assigned` -> `in_progress | cancelled`; `in_progress` -> `evidence_pending | closed`; `evidence_pending` -> `verified | in_progress`; `verified` -> `closed`.
+`draft` -> `submitted | cancelled`; `submitted` -> `under_review | rejected | cancelled`; `under_review` -> `approved | rejected`; `approved` -> `assigned | cancelled`; `assigned` -> `in_progress | cancelled`; `in_progress` -> `evidence_pending | closed`; `evidence_pending` -> `verified | in_progress`; `safety_hold` -> `approved | assigned | cancelled`; `verified` -> `closed`.
 
 ---
 

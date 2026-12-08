@@ -14,6 +14,7 @@ import {
   Waves,
 } from "lucide-react";
 import { useUIPreferences, useRenderingProfile } from "@/lib/ui-preferences";
+import { getWebGLCapability } from "@/lib/webgl-capability";
 import { CoastalDistrict, DistrictCamera } from "./flagship/CoastalDistrict";
 import { LowPowerFrameDriver } from "./CatchmentSceneObjects";
 import {
@@ -57,14 +58,7 @@ export default function CoastalCatchmentScene({
   const [paused, setPaused] = useState(false);
   const [reset, setReset] = useState(0);
   const [view, setView] = useState<HeroViewpoint>("sculpture");
-  const [supported] = useState(() => {
-    if (typeof document === "undefined") return true;
-    try {
-      return !!document.createElement("canvas").getContext("webgl2");
-    } catch {
-      return false;
-    }
-  });
+  const [supported] = useState(() => getWebGLCapability().supported);
 
   useEffect(() => {
     let visible = true;
@@ -125,7 +119,7 @@ export default function CoastalCatchmentScene({
             {view === "sculpture" ? (
               <>
                 <LowPowerFrameDriver active={Boolean(rendering.lowPower && !stopped)} />
-                <PravahaFlowSculpture paused={stopped} rainfall={20} />
+                <PravahaFlowSculpture paused={stopped} rainfall={20} lowPower={rendering.lowPower} />
                 <SculptureCamera paused={stopped} reset={reset} />
               </>
             ) : (

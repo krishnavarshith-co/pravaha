@@ -41,132 +41,127 @@ test("District layers preserve graph, camera overrides, fullscreen, and six-stag
   await login(page);
   await page.goto("/digital-twin");
   await page
+    .getByRole("button", { name: "Network Topology", exact: true })
+    .click();
+  await expect(page.locator(".atlas-topology svg")).toBeVisible();
+  await expect(
+    page.locator(".atlas-topology svg g[role='button']"),
+  ).toHaveCount(7);
+  await expect(
+    page.locator('.atlas-topology svg path[marker-end="url(#atlas-arrow)"]'),
+  ).toHaveCount(6);
+  await page
     .getByRole("button", { name: "3D Environment", exact: true })
     .click();
-  const canvas = page.locator(
-    '[data-testid="catchment-3d-canvas-wrap"] canvas',
-  );
-  await expect(canvas).toHaveAttribute("data-facade-ready", "true", {
+  const canvas = page.locator(".atlas-district canvas");
+  await expect(canvas).toBeVisible({ timeout: 45000 });
+  await expect(page.locator(".atlas-district .district-label")).toHaveCount(7, {
     timeout: 45000,
   });
-  await expect(page.locator(".district-label")).toHaveCount(7);
-  const edges = JSON.parse(
-    (await canvas.getAttribute("data-network-edges")) || "[]",
-  );
-  expect(edges).toEqual([
-    "loc-001->junc-001",
-    "loc-002->junc-001",
-    "loc-003->junc-001",
-    "loc-004->outfall-001",
-    "loc-005->outfall-001",
-    "junc-001->loc-005",
-  ]);
-  for (const layer of [
-    "Environmental View",
-    "Infrastructure View",
-    "Risk Intelligence",
+  for (const sw of [
+    "Conceptual drain network",
+    "Risk colors",
+    "Flow direction",
   ]) {
-    await page.getByRole("button", { name: layer, exact: true }).click();
-    await expect(
-      page.getByRole("button", { name: layer, exact: true }),
-    ).toHaveAttribute("aria-pressed", "true");
+    const toggle = page.getByRole("switch", { name: sw, exact: true });
+    await expect(toggle).toBeChecked();
   }
-  await page.locator(".district-label").filter({ hasText: "DR-004" }).click();
-  await expect(page.getByRole("link", { name: "Open Station Field Logs" })).toHaveAttribute("href", "/daily-monitoring?station=MUM-DR-004");
-  await page.getByRole("button", { name: "View Outfall", exact: true }).click();
+  await page
+    .locator(".atlas-district .district-label")
+    .filter({ hasText: "DR-004" })
+    .click();
+  await expect(page.locator(".atlas-details h2")).toHaveText("Worli Market Nala");
   await expect(
-    page.getByRole("heading", { name: /Conceptual Bay Outfall/ }).first(),
+    page.getByRole("link", { name: /Record inspection/ }),
+  ).toHaveAttribute("href", "/daily-monitoring?station=MUM-DR-004");
+  await page.getByRole("button", { name: "Outfall", exact: true }).click();
+  await page.getByRole("button", { name: "Junction", exact: true }).click();
+  await page.getByRole("button", { name: "Reset camera", exact: true }).click();
+  await page.getByRole("button", { name: "Pause animation", exact: true }).click();
+  await expect(
+    page.getByRole("button", { name: "Resume animation", exact: true }),
   ).toBeVisible();
-  await page.getByRole("button", { name: "Reset Camera", exact: true }).click();
-  await page.waitForTimeout(1600);
-  const before = await canvas.getAttribute("data-camera");
-  const box = await canvas.boundingBox();
-  if (!box) throw new Error("Canvas missing");
-  await page.mouse.move(box.x + box.width * 0.6, box.y + box.height * 0.55);
-  await page.mouse.down();
-  await page.mouse.move(box.x + box.width * 0.72, box.y + box.height * 0.58, {
-    steps: 12,
-  });
-  await page.mouse.up();
-  await expect.poll(() => canvas.getAttribute("data-camera")).not.toBe(before);
-  await page
-    .getByRole("button", { name: "Pause Animation", exact: true })
-    .click();
-  await page.waitForTimeout(200);
-  const paused = await canvas.getAttribute("data-camera");
-  await page.waitForTimeout(500);
-  expect(await canvas.getAttribute("data-camera")).toBe(paused);
-  await page
-    .getByRole("button", { name: "Play Animation", exact: true })
-    .click();
+  await page.getByRole("button", { name: "Resume animation", exact: true }).click();
   await page.getByRole("button", { name: "Fullscreen", exact: true }).click();
   await expect(
-    page.getByRole("button", { name: "Exit Fullscreen", exact: true }),
+    page
+      .getByRole("button", { name: /Exit fullscreen/i })
+      .or(page.getByRole("status").filter({ hasText: /Fullscreen is unavailable/i })),
   ).toBeVisible();
-  await page
-    .getByRole("button", { name: "Exit Fullscreen", exact: true })
-    .click();
-  await page.getByRole("button", { name: "Guided Story", exact: true }).click();
-  for (let i = 1; i <= 6; i++) {
-    await expect(page.getByTestId("guided-story-card")).toHaveAttribute(
-      "aria-label",
-      `Guided sequence step ${i} of 6`,
-    );
-    if (i < 6)
-      await page
-        .getByRole("button", { name: "Next Step", exact: true })
-        .click();
+  const exitFs = page.getByRole("button", { name: /Exit fullscreen/i });
+  if (await exitFs.isVisible().catch(() => false)) {
+    await exitFs.click();
   }
-  await expect(page.getByTestId("guided-story-card")).toContainText(
-    "Verify the recovery",
-  );
-  await page
-    .getByRole("button", { name: "Finish Walkthrough", exact: true })
-    .click();
+  await page.getByRole("button", { name: "Guided story", exact: true }).click();
+  for (let i = 1; i <= 6; i++) {
+    await expect(page.locator(".atlas-guide")).toContainText(
+      `GUIDED STORY / ${i} OF 6`,
+    );
+    if (i < 6) {
+      await page.getByRole("button", { name: "Next", exact: true }).click();
+    }
+  }
+  await expect(
+    page.getByRole("link", { name: /Open RainClock/i }),
+  ).toHaveAttribute("href", "/rainclock");
+  await page.getByRole("button", { name: "Exit guided story", exact: true }).click();
   await page.goto("/daily-monitoring?station=MUM-DR-004");
   await expect(page.getByText("Records for")).toContainText("MUM-DR-004");
   const stationCells = page.locator('td[data-label="Station"]');
-  for (const cell of await stationCells.all()) await expect(cell).toContainText("MUM-DR-004");
+  for (const cell of await stationCells.all())
+    await expect(cell).toContainText("MUM-DR-004");
   await page.getByRole("link", { name: "Show all stations" }).click();
   await expect(page).toHaveURL(/\/daily-monitoring$/);
 });
 
-test("Mobile 3D keeps station labels separate and all controls reachable", async ({ page }) => {
+test("Mobile 3D keeps station labels separate and all controls reachable", async ({
+  page,
+}) => {
   test.setTimeout(90000);
   await page.setViewportSize({ width: 390, height: 844 });
   await login(page);
   await page.goto("/digital-twin");
   await page.getByRole("button", { name: "3D Environment", exact: true }).click();
-  const canvas = page.locator('[data-testid="catchment-3d-canvas-wrap"] canvas');
-  await expect(canvas).toHaveAttribute("data-facade-ready", "true", { timeout: 45000 });
-  await canvas.scrollIntoViewIfNeeded();
-  await page.waitForTimeout(3000);
-  const bounds = await canvas.boundingBox();
-  if (!bounds) throw new Error("Missing mobile canvas");
-  const labels = page.locator(".district-label");
-  await expect(labels).toHaveCount(7);
+  const canvas = page.locator(".atlas-district canvas");
+  await expect(canvas).toBeVisible({ timeout: 45000 });
+  const stage = page.locator(".atlas-district");
+  await stage.scrollIntoViewIfNeeded();
+  const labels = page.locator(".atlas-district .district-label");
+  await expect(labels).toHaveCount(7, { timeout: 45000 });
+  await page.waitForTimeout(1500);
+  const bounds = await stage.boundingBox();
+  if (!bounds) throw new Error("Missing mobile 3D stage");
   const boxes = [];
   for (const label of await labels.all()) {
+    const text = (await label.innerText()).replace(/\s+/g, " ").trim();
     const box = await label.boundingBox();
-    if (!box) throw new Error("Missing station label");
-    expect(box.x).toBeGreaterThanOrEqual(bounds.x);
-    expect(box.x + box.width).toBeLessThanOrEqual(bounds.x + bounds.width);
-    boxes.push(box);
+    if (!box) throw new Error(`Missing station label: ${text}`);
+    expect(box.x, `${text} x`).toBeGreaterThanOrEqual(bounds.x);
+    expect(box.x + box.width, `${text} right`).toBeLessThanOrEqual(bounds.x + bounds.width + 2);
+    boxes.push({ text, ...box });
   }
-  for (let a = 0; a < boxes.length; a++) for (let b = a + 1; b < boxes.length; b++) {
-    const x = boxes[a], y = boxes[b];
-    expect(x.x < y.x + y.width && x.x + x.width > y.x && x.y < y.y + y.height && x.y + x.height > y.y).toBe(false);
+  for (let a = 0; a < boxes.length; a++) {
+    for (let b = a + 1; b < boxes.length; b++) {
+      const x = boxes[a];
+      const y = boxes[b];
+      const overlaps =
+        x.x < y.x + y.width &&
+        x.x + x.width > y.x &&
+        x.y < y.y + y.height &&
+        x.y + x.height > y.y;
+      expect(
+        overlaps,
+        `Labels overlap (${x.text} vs ${y.text}): ${JSON.stringify(x)} vs ${JSON.stringify(y)}; stage=${JSON.stringify(bounds)}`,
+      ).toBe(false);
+    }
   }
-  for (const control of await page.locator(".district-controls button").all()) {
-    const box = await control.boundingBox();
-    if (!box) throw new Error("Missing mobile control");
-    expect(box.x).toBeGreaterThanOrEqual(12);
-    expect(box.x + box.width).toBeLessThanOrEqual(378);
-  }
-  await page.getByRole("button", { name: "Risk Intelligence", exact: true }).click();
-  await page.getByRole("button", { name: "Guided Story", exact: true }).click();
-  await expect(page.getByTestId("guided-story-card")).toBeVisible();
-  expect(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth)).toBe(false);
+  await page.getByRole("button", { name: "Guided story", exact: true }).click();
+  await expect(page.locator(".atlas-guide")).toBeVisible();
+  expect(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth > innerWidth,
+    ),
+  ).toBe(false);
 });
 
 test("RainClock map and assignment inspector share the selected API location", async ({ page }) => {

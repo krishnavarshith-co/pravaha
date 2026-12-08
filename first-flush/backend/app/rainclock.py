@@ -11,6 +11,8 @@ Distinguishes:
 from datetime import datetime, timedelta
 from typing import List, Optional
 
+from app.time_utils import utc_now
+
 
 SAFETY_BUFFER_MIN = 15
 
@@ -26,7 +28,7 @@ def schedule_interventions(
     current_time: Optional[datetime] = None,
 ) -> dict:
     if current_time is None:
-        current_time = datetime.utcnow()
+        current_time = utc_now()
 
     # Strip tzinfo if mixed naive/aware
     if rainfall_start.tzinfo is not None:
@@ -68,7 +70,7 @@ def schedule_interventions(
             "total_available_minutes": round(available_time_min, 1),
             "usable_window_minutes": 0.0,
             "safety_buffer_minutes": SAFETY_BUFFER_MIN,
-            "computed_at": datetime.utcnow().isoformat(),
+            "computed_at": utc_now().isoformat(),
             "requires_human_approval": True,
             "is_simulated": True,
         }
@@ -164,7 +166,7 @@ def schedule_interventions(
         "total_available_minutes": round(available_time_min, 1),
         "usable_window_minutes": round(usable_window_min, 1),
         "safety_buffer_minutes": SAFETY_BUFFER_MIN,
-        "computed_at": datetime.utcnow().isoformat(),
+        "computed_at": utc_now().isoformat(),
         "requires_human_approval": True,
         "is_simulated": True,
     }

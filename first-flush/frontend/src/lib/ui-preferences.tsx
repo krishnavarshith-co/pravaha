@@ -1,31 +1,11 @@
 "use client";
 import React, { createContext, useContext, useEffect, useState } from "react";
 import { MotionConfig } from "framer-motion";
+import { getWebGLCapability } from "./webgl-capability";
 
 export type RenderingQuality = "auto" | "cinematic" | "balanced" | "performance";
 type Preferences = { reduceMotion: boolean; comfortable: boolean; renderingQuality: RenderingQuality };
 const defaults: Preferences = { reduceMotion: false, comfortable: false, renderingQuality: "auto" };
-function detectSoftwareWebGL(): boolean {
-  if (typeof document === "undefined") return false;
-  try {
-    const canvas = document.createElement("canvas");
-    const gl =
-      (canvas.getContext("webgl2") as WebGL2RenderingContext | null) ||
-      (canvas.getContext("webgl") as WebGLRenderingContext | null);
-    if (!gl) return false;
-    let renderer = String(gl.getParameter(gl.RENDERER) || "");
-    const dbg = gl.getExtension("WEBGL_debug_renderer_info");
-    if (dbg) {
-      renderer += " " + String(gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL) || "");
-    }
-    gl.getExtension("WEBGL_lose_context")?.loseContext();
-    return /swiftshader|llvmpipe|softpipe|mesa offscreen|microsoft basic render|software/i.test(
-      renderer,
-    );
-  } catch {
-    return false;
-  }
-}
 
 const Context = createContext({
   preferences: defaults,
@@ -56,7 +36,7 @@ export function UIPreferences({ children }: { children: React.ReactNode }) {
         renderingQuality: ["auto","cinematic","balanced","performance"].includes(saved.renderingQuality) ? saved.renderingQuality : "auto",
       });
     } catch {}
-    setSoftwareRenderer(detectSoftwareWebGL());
+    setSoftwareRenderer(getWebGLCapability().isSoftware);
     return () => mq.removeEventListener("change", sync);
   }, []);
   useEffect(() => {

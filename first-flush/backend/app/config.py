@@ -1,9 +1,12 @@
 from functools import lru_cache
 from typing import List
+from pydantic import ConfigDict
 from pydantic_settings import BaseSettings
 
 
 class Settings(BaseSettings):
+    model_config = ConfigDict(env_file=".env", extra="ignore")
+
     DATABASE_URL: str = "sqlite+aiosqlite:///./firstflush.db"
     SECRET_KEY: str = "first-flush-local-dev-secret-key-change-in-production-2026"
     ALGORITHM: str = "HS256"
@@ -18,10 +21,6 @@ class Settings(BaseSettings):
     @property
     def cors_origins(self) -> List[str]:
         return [o.strip() for o in self.ALLOWED_ORIGINS.split(",") if o.strip()]
-
-    class Config:
-        env_file = ".env"
-        extra = "ignore"
 
 
 @lru_cache()

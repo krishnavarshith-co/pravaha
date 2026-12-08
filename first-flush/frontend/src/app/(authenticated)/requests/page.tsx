@@ -19,10 +19,11 @@ import {
 const ALLOWED_NEXT: Record<string, string[]> = {
   draft: ["submitted", "cancelled"],
   submitted: ["under_review", "rejected", "cancelled"],
-  under_review: ["approved", "rejected"],
-  approved: ["assigned", "cancelled"],
-  assigned: ["in_progress", "cancelled"],
-  in_progress: ["evidence_pending", "closed"],
+  under_review: ["approved", "safety_hold", "rejected"],
+  approved: ["assigned", "safety_hold", "cancelled"],
+  assigned: ["in_progress", "safety_hold", "cancelled"],
+  in_progress: ["evidence_pending", "safety_hold", "closed"],
+  safety_hold: ["approved", "assigned", "cancelled"],
   evidence_pending: ["verified", "in_progress"],
   verified: ["closed"],
   closed: [],
@@ -32,7 +33,7 @@ const ALLOWED_NEXT: Record<string, string[]> = {
 
 export default function RequestsPage() {
   const { user } = useAuth();
-  const { scenarioVersion } = useDemo();
+  const { demoState, scenarioVersion } = useDemo();
   const [requests, setRequests] = useState<RequestItem[]>([]);
   const [locations, setLocations] = useState<MonitoringLocation[]>([]);
   const [users, setUsers] = useState<UserSummary[]>([]);
@@ -217,6 +218,7 @@ export default function RequestsPage() {
             { value: "approved", label: "Approved" },
             { value: "assigned", label: "Assigned" },
             { value: "in_progress", label: "In Progress" },
+            { value: "safety_hold", label: "Safety Hold" },
             { value: "evidence_pending", label: "Evidence Pending" },
             { value: "verified", label: "Verified" },
             { value: "closed", label: "Closed" },
@@ -243,6 +245,7 @@ export default function RequestsPage() {
       {view === "board" && <div className="request-board">{[
         {title:"Intake",states:["draft","submitted","under_review"]},
         {title:"In the field",states:["approved","assigned","in_progress"]},
+        {title:"Safety hold",states:["safety_hold"]},
         {title:"Evidence & closure",states:["evidence_pending","verified","closed"]},
         {title:"Deferred",states:["rejected","cancelled"]}
       ].map(column=><section key={column.title}><h2>{column.title}<span>{filtered.filter(req=>column.states.includes(req.status)).length}</span></h2>{filtered.filter(req=>column.states.includes(req.status)).map(req=><button className="request-board-card" key={req.id} onClick={()=>setActiveReq(req)}><span className="font-mono text-xs text-muted-silver">{req.request_number}</span><strong>{req.title}</strong><p>{locMap.get(req.location_id)?.name || req.location_id}</p><div><span>{req.status.replace(/_/g," ")}</span><span className={req.priority === "critical" ? "text-risk-critical" : req.priority === "high" ? "text-risk-high" : "text-muted-silver"}>{req.priority}</span></div></button>)}{!filtered.some(req=>column.states.includes(req.status))&&<p className="text-sm text-muted-silver py-6">No requests in this stage.</p>}</section>)}</div>}
@@ -294,7 +297,13 @@ export default function RequestsPage() {
                       {assignee?.full_name || "Unassigned"}
                     </td>
                     <td data-label="Status" className="py-3.5 pr-4">
-                      <span className="text-xs uppercase px-2.5 py-0.5 rounded-full bg-emerald-aqua/10 border border-emerald-aqua/20 text-emerald-aqua whitespace-nowrap">
+                      <span
+                        className={`text-xs uppercase px-2.5 py-0.5 rounded-full whitespace-nowrap ${
+                          req.status === "safety_hold"
+                            ? "bg-risk-critical/15 border border-risk-critical/40 text-risk-critical font-semibold"
+                            : "bg-emerald-aqua/10 border border-emerald-aqua/20 text-emerald-aqua"
+                        }`}
+                      >
                         {req.status.replace(/_/g, " ")}
                       </span>
                     </td>
@@ -447,10 +456,22 @@ export default function RequestsPage() {
               <span className="text-xs font-semibold uppercase tracking-wider text-muted-silver block">
                 Valid Next State Transitions (Current: {activeReq.status.replace(/_/g, " ")})
               </span>
+              {Boolean(demoState?.safety_lockout_active) &&
+                (activeReq.status === "safety_hold" || activeReq.request_type === "preventive_cleaning") && (
+                  <p className="text-xs text-risk-critical bg-risk-critical/10 border border-risk-critical/30 rounded-lg px-3 py-2">
+                    Safety lockout active: active-drain preventive cleaning execution and resuming from{" "}
+                    <code>safety_hold</code> remain locked until Supervisor Safety Clearance.
+                  </p>
+                )}
               <div className="flex flex-wrap gap-2">
                 {(ALLOWED_NEXT[activeReq.status] || []).map((next) => {
-                  const needsPriv = ["approved", "rejected", "verified"].includes(next);
-                  const blocked = needsPriv && !canApproveOrVerify;
+                  const needsPriv = ["approved", "rejected", "verified"].includes(next) || activeReq.status === "safety_hold";
+                  const lockoutBlocked =
+                    Boolean(demoState?.safety_lockout_active) &&
+                    ((activeReq.status === "safety_hold" && next !== "cancelled") ||
+                      (activeReq.request_type === "preventive_cleaning" &&
+                        ["approved", "assigned", "in_progress", "evidence_pending", "verified", "closed"].includes(next)));
+                  const blocked = (needsPriv && !canApproveOrVerify) || lockoutBlocked;
                   return (
                     <button
                       key={next}
@@ -458,7 +479,13 @@ export default function RequestsPage() {
                       disabled={blocked || mutating}
                       onClick={() => ["cancelled","rejected"].includes(next) ? setConfirmTransition({id:activeReq.id,status:next}) : handleTransition(activeReq.id, next)}
                       className="btn-secondary text-xs py-2 px-3 min-h-[36px] capitalize"
-                      title={blocked ? "Requires Admin or Analyst role" : undefined}
+                      title={
+                        lockoutBlocked
+                          ? "Blocked during active rainfall safety lockout — complete Supervisor Clearance first"
+                          : needsPriv && !canApproveOrVerify
+                            ? "Requires Admin or Analyst role"
+                            : undefined
+                      }
                     >
                       Move to {next.replace(/_/g, " ")}
                       {blocked && " (Locked)"}

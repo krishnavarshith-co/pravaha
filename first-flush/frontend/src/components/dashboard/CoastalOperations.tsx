@@ -5,8 +5,10 @@ import { Canvas } from "@react-three/fiber";
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from "recharts";
 import { Box, Layers, ChartNoAxesCombined, Pause, Play, RotateCcw, Expand, Minimize2, ArrowRight, Clock, ShieldCheck } from "lucide-react";
 import { CoastalDistrict, DistrictCamera, type DistrictLayer } from "@/components/three/flagship/CoastalDistrict";
+import { LowPowerFrameDriver } from "@/components/three/CatchmentSceneObjects";
 import { type ComputedStationRisk, type RiskCategory } from "@/lib/catchment-twin-data";
 import { useUIPreferences, useRenderingProfile } from "@/lib/ui-preferences";
+import { getWebGLCapability } from "@/lib/webgl-capability";
 import { riskPalette } from "@/lib/palette";
 import { RiskStatusBadge } from "@/components/ui/LiquidGlass";
 import type { AnalyticsSummary, ForecastPoint, MonitoringLocation, RiskAssessment } from "@/lib/types";
@@ -23,6 +25,7 @@ export default function CoastalOperations({locations, risks, forecasts, analytic
 }) {
   const {preferences, systemReduced} = useUIPreferences();
   const rendering = useRenderingProfile();
+  const [webglSupported] = useState(() => getWebGLCapability().supported);
   const [layer, setLayer] = useState<DistrictLayer>("environment");
   const [selected, setSelected] = useState<string | null>(null);
   const [paused, setPaused] = useState(false), [active, setActive] = useState(true), [reset, setReset] = useState(0), [fullscreen, setFullscreen] = useState(false);
@@ -61,12 +64,13 @@ export default function CoastalOperations({locations, risks, forecasts, analytic
   return <>
     <section className="operations-overview" aria-label="Interactive catchment overview">
       <div className="operations-stage" ref={stage}>
-        <TwinBoundary><Suspense fallback={<div className="operations-fallback" role="status">Preparing the coastal district…</div>}>
-          <Canvas shadows={rendering.shadows} dpr={rendering.dpr} frameloop={stopped?'demand':'always'} camera={{position:[64,74,99],fov:42,near:.2,far:700}} gl={{antialias:true,powerPreference:'high-performance'}}>
-            <CoastalDistrict paused={stopped} rainfall={rainfall} layer={layer} markers selected={station?.id} risks={sceneRisks} onSelect={id=>{if(locations.some(l=>l.id===id))setSelected(id);}}/>
+        <TwinBoundary>{webglSupported ? <Suspense fallback={<div className="operations-fallback" role="status">Preparing the coastal district…</div>}>
+          <Canvas shadows={rendering.shadows} dpr={rendering.dpr} frameloop={stopped || rendering.lowPower ? "demand" : "always"} camera={{position:[64,74,99],fov:42,near:.2,far:700}} gl={{antialias:true,powerPreference:'high-performance'}}>
+            <LowPowerFrameDriver active={Boolean(rendering.lowPower && !stopped)}/>
+            <CoastalDistrict paused={stopped} rainfall={rainfall} layer={layer} markers selected={station?.id} risks={sceneRisks} lowPower={rendering.lowPower} onSelect={id=>{if(locations.some(l=>l.id===id))setSelected(id);}}/>
             <DistrictCamera paused={stopped} reset={reset}/>
           </Canvas>
-        </Suspense></TwinBoundary>
+        </Suspense> : <div className="operations-fallback"><p>Interactive 3D is unavailable on this device.</p><Link href="/digital-twin" className="btn-secondary">Open accessible map & station list</Link></div>}</TwinBoundary>
         <div className="operations-stage-toolbar">
           <div className="operations-layers" role="group" aria-label="Command Center 3D layers">
             {([['environment','Environmental View',Box],['infrastructure','Infrastructure View',Layers],['risk','Risk Intelligence',ChartNoAxesCombined]] as const).map(([id,label,Icon])=><button key={id} aria-pressed={layer===id} onClick={()=>setLayer(id)}><Icon size={16}/><span>{label}</span></button>)}

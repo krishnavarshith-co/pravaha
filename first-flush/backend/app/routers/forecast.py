@@ -9,11 +9,12 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.auth import get_current_user
 from app.config import get_settings
-from app.database import get_db
+from app.database import get_db, operational_lock
 from app.models import AuditLog, ForecastData, MonitoringLocation, Observation, RainEvent, Request, RiskAssessment, User
 from app.risk_engine import DRAINAGE_TYPE_BASELINE, calculate_risk
 from app.routers.risk import DRAINAGE_CONDITION_SCORES, PLASTIC_ACCUMULATION_SCORES
 from app.schemas import ForecastResponse, RainEventCreate, RainEventResponse
+from app.time_utils import utc_now
 
 router = APIRouter(prefix="/api/forecast", tags=["forecast"])
 settings = get_settings()
@@ -78,7 +79,7 @@ async def sync_open_meteo(
     if not times:
         return {"synced": False, "source": "demo-scenario", "message": "Open-Meteo returned empty hourly payload."}
 
-    now = datetime.utcnow()
+    now = utc_now()
     await db.execute(delete(ForecastData))
 
     inserted = 0
@@ -143,18 +144,48 @@ async def trigger_unexpected_rainfall(
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
+    async with operational_lock:
+        return await _execute_unexpected_rainfall(data, db, current_user)
+
+
+async def _execute_unexpected_rainfall(
+    data: RainEventCreate,
+    db: AsyncSession,
+    current_user: User,
+):
     """
     Unexpected Rainfall Operating Mode:
     1. Records observed unexpected rainfall event distinct from forecast.
     2. Reassesses risk across all 5 monitored locations under active rain.
     3. Flags historically vulnerable locations.
-    4. Suspends unsafe active-drain intervention recommendations.
-    5. Generates post_rainfall_inspection requests linked to the event.
+    4. Holds active preventive_cleaning interventions into safety_hold.
+    5. Generates non-duplicated post_rainfall_inspection requests linked to the event.
     """
     event_id = str(uuid.uuid4())
-    now = datetime.utcnow()
+    now = utc_now()
     intensity = data.intensity_mm_hr or 28.0
     total_mm = data.total_mm or round(intensity * 1.5, 1)
+
+    active_cleaning = (
+        await db.execute(
+            select(Request)
+            .where(Request.request_type == "preventive_cleaning")
+            .where(Request.status.in_(["approved", "assigned", "in_progress"]))
+        )
+    ).scalars().all()
+    for active_req in active_cleaning:
+        prev_status = active_req.status
+        hist = list(active_req.activity_history or [])
+        hist.append({
+            "action": "safety_hold_engaged",
+            "by": current_user.full_name,
+            "previous_status": prev_status,
+            "rain_event_id": event_id,
+            "at": now.isoformat(),
+        })
+        active_req.status = "safety_hold"
+        active_req.activity_history = hist
+        active_req.updated_at = now
 
     loc_res = await db.execute(
         select(MonitoringLocation)
@@ -223,6 +254,25 @@ async def trigger_unexpected_rainfall(
 
         if is_vulnerable:
             vulnerable_ids.append(loc.id)
+            existing_post = (
+                await db.execute(
+                    select(Request)
+                    .where(Request.location_id == loc.id)
+                    .where(Request.request_type == "post_rainfall_inspection")
+                    .where(Request.status.notin_(["closed", "cancelled", "rejected"]))
+                    .limit(1)
+                )
+            ).scalar_one_or_none()
+            if existing_post is not None:
+                created_requests.append({
+                    "id": existing_post.id,
+                    "request_number": existing_post.request_number,
+                    "location_name": loc.name,
+                    "priority": existing_post.priority,
+                    "already_open": True,
+                })
+                continue
+
             req = Request(
                 id=str(uuid.uuid4()),
                 request_number=f"REQ-{now.strftime('%y%m%d%H%M')}-{uuid.uuid4().hex[:4].upper()}",

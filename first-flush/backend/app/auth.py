@@ -1,5 +1,5 @@
 from collections import defaultdict
-from datetime import datetime, timedelta
+from datetime import timedelta
 import time
 from typing import Optional
 
@@ -11,8 +11,9 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import get_settings
-from app.database import get_db
+from app.database import get_db, validate_demo_sid
 from app.models import User
+from app.time_utils import utc_now
 
 settings = get_settings()
 security = HTTPBearer(auto_error=False)
@@ -60,7 +61,7 @@ def get_password_hash(password: str) -> str:
 
 def create_access_token(data: dict, expires_delta: Optional[timedelta] = None) -> str:
     to_encode = data.copy()
-    expire = datetime.utcnow() + (
+    expire = utc_now() + (
         expires_delta or timedelta(minutes=settings.ACCESS_TOKEN_EXPIRE_MINUTES)
     )
     to_encode.update({"exp": expire})
@@ -103,7 +104,9 @@ async def get_current_user(
     if user is None or not user.is_active:
         raise credentials_exception
     is_demo = bool(payload.get("is_demo"))
-    demo_sid = payload.get("demo_sid")
+    demo_sid = validate_demo_sid(payload.get("demo_sid")) if is_demo else None
+    if is_demo and not demo_sid:
+        raise credentials_exception
     setattr(user, "is_demo", is_demo)
     setattr(user, "demo_session_id", demo_sid if is_demo else None)
     return user

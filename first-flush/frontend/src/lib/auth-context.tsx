@@ -80,6 +80,15 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     []
   );
 
+  useEffect(() => {
+    const onExpired = () => {
+      setUser(null);
+      router.replace("/sign-in");
+    };
+    window.addEventListener("pravaha:session-expired", onExpired);
+    return () => window.removeEventListener("pravaha:session-expired", onExpired);
+  }, [router]);
+
   const logout = useCallback(async () => {
     await api.logout().catch(() => {});
     try {

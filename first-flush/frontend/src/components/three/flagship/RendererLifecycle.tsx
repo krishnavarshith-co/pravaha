@@ -13,7 +13,11 @@ export function RendererLifecycle(){
   const onRestored=()=>{canvas.dataset.renderStatus="ready";setLost(false);invalidate();};
   canvas.dataset.renderStatus="ready";
   canvas.addEventListener("webglcontextlost",onLost);canvas.addEventListener("webglcontextrestored",onRestored);
-  return()=>{canvas.removeEventListener("webglcontextlost",onLost);canvas.removeEventListener("webglcontextrestored",onRestored);};
+  return()=>{
+   canvas.removeEventListener("webglcontextlost",onLost);
+   canvas.removeEventListener("webglcontextrestored",onRestored);
+   gl.renderLists.dispose();
+  };
  },[gl,invalidate]);
  return lost?<Html center><div role="status" className="rounded-2xl bg-porcelain p-5 text-sm text-ink-primary shadow-lg w-64">Reconnecting the 3D view… Your workspace remains available.</div></Html>:null;
 }

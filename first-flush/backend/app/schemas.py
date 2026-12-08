@@ -1,6 +1,6 @@
 from datetime import datetime
 from typing import Optional, List, Any
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 
 class UserCreate(BaseModel):
@@ -38,8 +38,7 @@ class UserResponse(BaseModel):
     is_demo: bool = False
     demo_session_id: Optional[str] = None
 
-    class Config:
-        from_attributes = True
+    model_config = ConfigDict(from_attributes=True)
 
 
 class UserSummary(BaseModel):
@@ -47,8 +46,7 @@ class UserSummary(BaseModel):
     full_name: str
     role: str
 
-    class Config:
-        from_attributes = True
+    model_config = ConfigDict(from_attributes=True)
 
 
 class TokenResponse(BaseModel):
@@ -79,8 +77,7 @@ class LocationResponse(BaseModel):
     accessibility_note: Optional[str]
     created_at: datetime
 
-    class Config:
-        from_attributes = True
+    model_config = ConfigDict(from_attributes=True)
 
 
 class ObservationCreate(BaseModel):
@@ -138,8 +135,7 @@ class ObservationResponse(BaseModel):
     created_at: datetime
     updated_at: datetime
 
-    class Config:
-        from_attributes = True
+    model_config = ConfigDict(from_attributes=True)
 
 
 class RiskCalculationRequest(BaseModel):
@@ -169,8 +165,7 @@ class RiskAssessmentResponse(BaseModel):
     scoring_version: str
     created_at: datetime
 
-    class Config:
-        from_attributes = True
+    model_config = ConfigDict(from_attributes=True)
 
 
 class RainClockInput(BaseModel):
@@ -225,8 +220,7 @@ class RequestResponse(BaseModel):
     created_at: datetime
     updated_at: datetime
 
-    class Config:
-        from_attributes = True
+    model_config = ConfigDict(from_attributes=True)
 
 
 class RecoveryCreate(BaseModel):
@@ -272,8 +266,7 @@ class RecoveryResponse(BaseModel):
     created_at: datetime
     updated_at: datetime
 
-    class Config:
-        from_attributes = True
+    model_config = ConfigDict(from_attributes=True)
 
 
 class ForecastResponse(BaseModel):
@@ -290,8 +283,7 @@ class ForecastResponse(BaseModel):
     data_kind: str
     is_demo_data: bool
 
-    class Config:
-        from_attributes = True
+    model_config = ConfigDict(from_attributes=True)
 
 
 class RainEventCreate(BaseModel):
@@ -324,8 +316,7 @@ class RainEventResponse(BaseModel):
     created_by: Optional[str]
     created_at: datetime
 
-    class Config:
-        from_attributes = True
+    model_config = ConfigDict(from_attributes=True)
 
 
 class DemoStartRequest(BaseModel):

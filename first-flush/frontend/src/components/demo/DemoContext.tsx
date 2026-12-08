@@ -255,6 +255,7 @@ export function DemoProvider({ children }: { children: React.ReactNode }) {
       clearUnexpectedRainfall,
       resetDemo,
       presentationOpen,
+      setPresentationOpen,
       presentationHidden,
       presentationStageIndex,
     ]

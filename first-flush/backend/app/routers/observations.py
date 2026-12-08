@@ -1,4 +1,3 @@
-from datetime import datetime
 from typing import List, Optional
 import uuid
 
@@ -10,6 +9,7 @@ from app.auth import get_current_user
 from app.database import get_db
 from app.models import AuditLog, MonitoringLocation, Observation, User
 from app.schemas import ObservationAIReview, ObservationCreate, ObservationResponse
+from app.time_utils import utc_now
 from app.uploads import save_validated_image
 
 router = APIRouter(prefix="/api/observations", tags=["observations"])
@@ -114,7 +114,7 @@ async def update_observation(
 
     for k, v in payload.items():
         setattr(obs, k, v)
-    obs.updated_at = datetime.utcnow()
+    obs.updated_at = utc_now()
 
     db.add(
         AuditLog(
@@ -154,7 +154,7 @@ async def upload_observation_photo(
         obs.before_photo_url = url
     else:
         obs.after_photo_url = url
-    obs.updated_at = datetime.utcnow()
+    obs.updated_at = utc_now()
     db.add(
         AuditLog(
             id=str(uuid.uuid4()),
@@ -184,7 +184,7 @@ async def save_operator_ai_review(
     obs.ai_operator_corrections = {
         "reviewed_by": current_user.full_name,
         "reviewed_by_id": current_user.id,
-        "reviewed_at": datetime.utcnow().isoformat(),
+        "reviewed_at": utc_now().isoformat(),
         "reviewed_categories": review.reviewed_categories,
         "corrected_count_estimate": review.corrected_count_estimate,
         "manual_review_notes": review.manual_review_notes,
@@ -193,7 +193,7 @@ async def save_operator_ai_review(
     obs.ai_review_status = "operator_verified"
     if review.reviewed_categories:
         obs.litter_categories = review.reviewed_categories
-    obs.updated_at = datetime.utcnow()
+    obs.updated_at = utc_now()
 
     db.add(
         AuditLog(

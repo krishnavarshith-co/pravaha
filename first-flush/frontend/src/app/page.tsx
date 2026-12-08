@@ -277,6 +277,7 @@ export default function LandingPage() {
                   src="/assets/flagship/drain-plastic-awka.jpg"
                   alt="Plastic accumulation inside an open drainage channel in Awka, Nigeria"
                   fill
+                  sizes="(max-width: 1023px) 100vw, 50vw"
                   className="object-cover"
                 />
                 <div className="absolute inset-0 bg-gradient-to-t from-atlantic-black/85 via-transparent to-transparent" />
@@ -297,6 +298,7 @@ export default function LandingPage() {
                   src="/assets/flagship/coastal-plastic-laysan.jpg"
                   alt="Marine plastic debris washed ashore on Laysan Island, Hawaii"
                   fill
+                  sizes="(max-width: 1023px) 100vw, 50vw"
                   className="object-cover"
                 />
                 <div className="absolute inset-0 bg-gradient-to-r from-atlantic-black/85 via-atlantic-black/35 to-transparent" />
