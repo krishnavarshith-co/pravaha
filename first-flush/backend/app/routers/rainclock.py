@@ -2,6 +2,7 @@ from datetime import datetime, timedelta, timezone
 import hashlib
 import hmac
 import json
+from typing import Any
 import uuid
 
 from fastapi import APIRouter, Depends, HTTPException
@@ -26,8 +27,20 @@ def _plan_key() -> bytes:
     return hmac.new(get_settings().SECRET_KEY.encode(), b"pravaha/rainclock/plan/v1", hashlib.sha256).digest()
 
 
+def _normalize_hash_value(value: Any) -> Any:
+    """Normalize integer-valued floats so browser JSON.stringify (.0 elision) matches server hashes."""
+    if isinstance(value, dict):
+        return {k: _normalize_hash_value(v) for k, v in value.items()}
+    if isinstance(value, list):
+        return [_normalize_hash_value(v) for v in value]
+    if isinstance(value, float) and value.is_integer():
+        return int(value)
+    return value
+
+
 def _task_hash(tasks: list[dict]) -> str:
-    return hashlib.sha256(json.dumps(tasks, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
+    normalized = _normalize_hash_value(tasks)
+    return hashlib.sha256(json.dumps(normalized, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
 
 
 def _utc(value: str) -> datetime:

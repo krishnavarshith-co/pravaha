@@ -403,38 +403,39 @@ async def reset_demo_session(
     demo_sid = _require_demo_user(current_user)
     active_role = current_user.role
 
-    # Delete rows in FK-safe dependency order inside the isolated demo database
-    for model in (
-        AuditLog,
-        RecoveryRecord,
-        Request,
-        RainEvent,
-        RiskAssessment,
-        ForecastData,
-        Observation,
-        MonitoringLocation,
-        DemoSessionState,
-        User,
-    ):
-        await db.execute(delete(model))
-    await db.commit()
+    async with operational_lock:
+        # Delete rows in FK-safe dependency order inside one atomic transaction before reseeding
+        for model in (
+            AuditLog,
+            RecoveryRecord,
+            Request,
+            RainEvent,
+            RiskAssessment,
+            ForecastData,
+            Observation,
+            MonitoringLocation,
+            DemoSessionState,
+            User,
+        ):
+            await db.execute(delete(model))
+        await db.flush()
 
-    # Clean only this demo session's uploaded demonstration files
-    upload_demo_dir = os.path.abspath(os.path.join(settings.UPLOAD_DIR, "demo", demo_sid))
-    upload_root = os.path.abspath(settings.UPLOAD_DIR)
-    if upload_demo_dir.startswith(upload_root + os.sep) and os.path.exists(upload_demo_dir):
-        shutil.rmtree(upload_demo_dir, ignore_errors=True)
+        # Clean only this demo session's uploaded demonstration files
+        upload_demo_dir = os.path.abspath(os.path.join(settings.UPLOAD_DIR, "demo", demo_sid))
+        upload_root = os.path.abspath(settings.UPLOAD_DIR)
+        if upload_demo_dir.startswith(upload_root + os.sep) and os.path.exists(upload_demo_dir):
+            shutil.rmtree(upload_demo_dir, ignore_errors=True)
 
-    await seed_demo_database(db, role=active_role)
-    db.add(
-        AuditLog(
-            id=str(uuid.uuid4()),
-            user_id=current_user.id,
-            action="demo_sandbox_reset",
-            entity_type="demo_session",
-            entity_id=demo_sid,
-            details={"reset_type": "explicit_sandbox_reset", "restored_role": active_role},
+        await seed_demo_database(db, role=active_role)
+        db.add(
+            AuditLog(
+                id=str(uuid.uuid4()),
+                user_id=current_user.id,
+                action="demo_sandbox_reset",
+                entity_type="demo_session",
+                entity_id=demo_sid,
+                details={"reset_type": "explicit_sandbox_reset", "restored_role": active_role},
+            )
         )
-    )
-    await db.commit()
+        await db.commit()
     return await _build_demo_state_response(db, demo_sid)

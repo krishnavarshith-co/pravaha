@@ -266,3 +266,89 @@ async def test_rainclock_signed_dispatch_rejects_tampering_replay_and_overlap():
         assert (await client.post("/api/rainclock/dispatch", json=second_payload, headers=headers)).status_code == 409
         locked = (await client.post("/api/rainclock/plan", json={**inputs, "rainfall_active": True}, headers=headers)).json()
         assert (await client.post("/api/rainclock/dispatch", json={"assignments": [], "plan_token": locked["plan_token"], "human_approved": True}, headers=headers)).status_code == 400
+
+
+@pytest.mark.asyncio
+async def test_rainclock_dispatch_accepts_js_integer_elided_floats():
+    import asyncio
+    from app.routers.rainclock import _task_hash
+
+    # Whole-valued floats and ints normalize identically; fractional values, booleans & tampered values stay distinct
+    assert _task_hash([{"buffer_before_rain_min": 112.0, "risk_score": 60.0}]) == _task_hash(
+        [{"buffer_before_rain_min": 112, "risk_score": 60}]
+    )
+    assert _task_hash([{"buffer_before_rain_min": 112.5}]) != _task_hash([{"buffer_before_rain_min": 112.0}])
+    assert _task_hash([{"buffer_before_rain_min": 112.01}]) != _task_hash([{"buffer_before_rain_min": 112.0}])
+    assert _task_hash([{"feasible": True}]) != _task_hash([{"feasible": 1}])
+
+    await init_db()
+    await seed_initial_data()
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+        demo = await client.post("/api/demo/start", json={"role": "admin"})
+        assert demo.status_code == 200
+        demo_headers = {"Authorization": f"Bearer {demo.json()['access_token']}"}
+        plan_inputs = {"rainfall_start_time": (utc_now() + timedelta(hours=3, minutes=30)).isoformat(), "num_teams": 2}
+        plan = (await client.post("/api/rainclock/plan", json=plan_inputs, headers=demo_headers)).json()
+        tasks = [task for crew in plan["assignments"] for task in crew["tasks"]]
+        js_roundtrip_tasks = [
+            {k: (int(v) if isinstance(v, float) and v.is_integer() else v) for k, v in t.items()}
+            for t in tasks
+        ]
+
+        # Field operator role must still be rejected with 403
+        op_demo = await client.post("/api/demo/role", json={"role": "field_operator"}, headers=demo_headers)
+        assert op_demo.status_code == 200
+        op_headers = {"Authorization": f"Bearer {op_demo.json()['access_token']}"}
+        assert (
+            await client.post(
+                "/api/rainclock/dispatch",
+                json={"assignments": js_roundtrip_tasks, "plan_token": plan["plan_token"], "human_approved": True},
+                headers=op_headers,
+            )
+        ).status_code == 403
+
+        # Switch back to admin; fractional modification still fails hash verification (400)
+        adm_demo = await client.post("/api/demo/role", json={"role": "admin"}, headers=op_headers)
+        assert adm_demo.status_code == 200
+        demo_headers = {"Authorization": f"Bearer {adm_demo.json()['access_token']}"}
+        frac_tampered = [dict(t) for t in js_roundtrip_tasks]
+        frac_tampered[0]["buffer_before_rain_min"] = float(frac_tampered[0]["buffer_before_rain_min"]) + 0.5
+        assert (
+            await client.post(
+                "/api/rainclock/dispatch",
+                json={"assignments": frac_tampered, "plan_token": plan["plan_token"], "human_approved": True},
+                headers=demo_headers,
+            )
+        ).status_code == 400
+
+        # Exact JS-roundtripped assignments succeed (200), then replay fails (409)
+        res = await client.post(
+            "/api/rainclock/dispatch",
+            json={"assignments": js_roundtrip_tasks, "plan_token": plan["plan_token"], "human_approved": True},
+            headers=demo_headers,
+        )
+        assert res.status_code == 200
+        assert res.json()["dispatched_count"] == 2
+        assert (
+            await client.post(
+                "/api/rainclock/dispatch",
+                json={"assignments": js_roundtrip_tasks, "plan_token": plan["plan_token"], "human_approved": True},
+                headers=demo_headers,
+            )
+        ).status_code == 409
+
+        # Concurrent demo reset + simultaneous authenticated navigation API reads never hit 401 or partial state
+        reset_task = client.post("/api/demo/reset", json={}, headers=demo_headers)
+        read_tasks = [
+            client.get("/api/demo/state", headers=demo_headers),
+            client.get("/api/locations?monitored_only=true", headers=demo_headers),
+            client.get("/api/analytics/summary", headers=demo_headers),
+            client.get("/api/requests?limit=20", headers=demo_headers),
+            client.get("/api/recovery", headers=demo_headers),
+        ]
+        results = await asyncio.gather(reset_task, *read_tasks)
+        assert results[0].status_code == 200
+        for r in results[1:]:
+            assert r.status_code == 200
+        assert len((await client.get("/api/requests", headers=demo_headers)).json()) == 5
+        assert len((await client.get("/api/recovery", headers=demo_headers)).json()) == 2
