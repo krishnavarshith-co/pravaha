@@ -269,7 +269,7 @@ test.describe("PRAVAHA Interactive Demo & Presentation Experience (End-to-End)",
     await page.getByRole("button", { name: "Network Topology", exact: true }).click();
     await expect(page.locator(".atlas-topology svg")).toBeVisible();
     await page.getByRole("button", { name: "Geographic Context", exact: true }).click();
-    await expect(page.locator(".leaflet-container")).toBeVisible();
+    await expect(page.locator(".atlas-maplibre canvas")).toBeVisible();
 
     // Daily Monitoring Inspect Photos + AI unavailability works offline without crashes
     await page.goto("/daily-monitoring");

@@ -188,7 +188,7 @@ test("3D workspace exposes five stations, mode controls, camera presets, and a g
     .getByRole("button", { name: "Geographic Context", exact: true })
     .first()
     .click();
-  await expect(page.locator(".leaflet-container")).toBeVisible();
+  await expect(page.locator(".atlas-maplibre canvas")).toBeVisible();
   expect(errors).toEqual([]);
   await page.addInitScript(() => {
     const original = HTMLCanvasElement.prototype.getContext;

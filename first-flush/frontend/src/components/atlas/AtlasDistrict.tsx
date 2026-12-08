@@ -95,7 +95,7 @@ export default function AtlasDistrict({
     [risks],
   );
   const preset: CameraPreset =
-    command.action === "outfall"
+    command.action === "outfall" || command.action === "trace_debris"
       ? "outfall"
       : command.action === "selected" || command.action === "junction"
         ? "station"

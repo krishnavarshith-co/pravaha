@@ -21,9 +21,9 @@ test("Immersive Twin: layers, search, selection, camera, topology, exit and mobi
   await page.getByRole("button",{name:"Fit all",exact:true}).click();
   await page.getByTitle("Select Santacruz West Culvert",{exact:true}).click();
   await expect(page.locator(".twin-details h2")).toHaveText("Santacruz West Culvert");
-  await page.getByRole("button",{name:"Cartographic",exact:true}).click();
-  await expect(page.getByRole("button",{name:"Cartographic",exact:true})).toHaveAttribute("aria-pressed", "true");
-  await expect(page.locator(".cartographic-tiles img.leaflet-tile-loaded").first()).toBeAttached({ timeout: 20_000 });
+  await page.getByRole("button",{name:"Coastal Atlas",exact:true}).click();
+  await expect(page.getByRole("button",{name:"Coastal Atlas",exact:true})).toHaveAttribute("aria-pressed", "true");
+  await expect(page.locator(".atlas-maplibre canvas")).toBeVisible();
   await page.getByRole("button",{name:"Reset camera",exact:true}).click();
   await page.getByRole("button",{name:"Zoom in",exact:true}).click();
   await page.getByRole("button",{name:"Zoom out",exact:true}).click();

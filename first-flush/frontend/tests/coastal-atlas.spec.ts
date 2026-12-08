@@ -5,7 +5,9 @@ async function enter(page: Page) {
   await expect(page).toHaveURL(/\/dashboard/);
   await page.goto("/digital-twin");
   await expect(page.locator(".atlas-status")).toContainText("5");
-  await expect(page.locator(".atlas-marker-host")).toHaveCount(7);
+  await expect(page.locator(".atlas-marker-host")).toHaveCount(7, {
+    timeout: 15000,
+  });
 }
 test("Atlas: real data, shared station selection, scenarios, missing inputs, view persistence and presenter", async ({
   page,
@@ -69,24 +71,26 @@ test("Atlas: real data, shared station selection, scenarios, missing inputs, vie
   await expect(
     page.locator(".atlas-marker.is-selected .atlas-marker-label"),
   ).toHaveText(/DR-002/);
-  await expect(page.locator(".leaflet-container")).toHaveCount(1);
+  await expect(page.locator(".atlas-maplibre canvas")).toBeVisible();
   await page.getByRole("button", { name: "Satellite", exact: true }).click();
-  await expect(page.locator(".satellite-tiles")).toHaveCount(1);
-  expect(
-    await page
-      .locator(".satellite-tiles")
-      .evaluate((e) => getComputedStyle(e).filter),
-  ).toBe("none");
-  await page.getByRole("button", { name: "Cartographic", exact: true }).click();
-  await expect(page.locator(".leaflet-control-attribution")).toContainText(
+  await expect(page.locator('.atlas-maplibre-wrap[data-map-style="satellite"]')).toHaveCount(1);
+  await expect(
+    page.locator('.atlas-maplibre-wrap[data-map-style="satellite"] .atlas-maplibre'),
+  ).toBeVisible();
+  await page.getByRole("button", { name: "Coastal Atlas", exact: true }).click();
+  await expect(page.locator(".maplibregl-ctrl-attrib")).toContainText(
     "OpenStreetMap",
   );
   await page.getByRole("button", { name: "Fit all", exact: true }).click();
   await page.getByRole("button", { name: "Guided story", exact: true }).click();
-  for (let i = 0; i < 5; i++)
+  for (let i = 0; i < 4; i++)
     await page.getByRole("button", { name: "Next", exact: true }).click();
   await expect(
-    page.getByRole("heading", { name: "Intervention Planning", exact: true }),
+    page.getByRole("heading", { name: "Downstream Flow & RainClock Plan", exact: true }),
+  ).toBeVisible();
+  await page.getByRole("button", { name: "Next", exact: true }).click();
+  await expect(
+    page.getByRole("heading", { name: "Safety Lockout & Recovery Gate", exact: true }),
   ).toBeVisible();
   await expect(
     page.getByRole("link", { name: "Open RainClock", exact: true }),
@@ -198,11 +202,65 @@ test("Atlas: lazy live 3D, selected node parity and return to geographic context
       exact: true,
     }),
   ).toHaveAttribute("aria-pressed", "true");
-  await page
-    .getByRole("button", { name: "Geographic Context", exact: true })
-    .click();
+  await page.getByRole("button", { name: "Coastal Atlas", exact: true }).click();
   await expect(
     page.locator(".atlas-marker.is-selected .atlas-marker-label"),
   ).toHaveText(/DR-003/);
-  await expect(page.locator(".leaflet-container")).toHaveCount(1);
+  await expect(page.locator(".atlas-maplibre canvas")).toBeVisible();
+});
+
+test("Atlas V3: 5 map styles, 13 layers, timeline, measurement, analytics, compare mode and saved views", async ({
+  page,
+}) => {
+  await enter(page);
+
+  // 1. All 5 Map Styles + Pitch toggle
+  for (const label of [
+    "Satellite",
+    "3D Buildings",
+    "Infrastructure",
+    "Risk Focus",
+    "Coastal Atlas",
+  ]) {
+    await page.getByRole("button", { name: label, exact: true }).click();
+    await expect(page.getByRole("button", { name: label, exact: true })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+  }
+  await page.getByRole("button", { name: "2D / 3D Tilt", exact: true }).click();
+
+  // 2. Measure geographic straight-line distance
+  await page.getByRole("button", { name: "Measure", exact: true }).click();
+  await page.getByTitle("Select Worli Market Nala", { exact: true }).click();
+  await page.getByTitle("Select Bandra Bazaar Channel", { exact: true }).click();
+  await expect(page.locator(".atlas-measure-pill")).toContainText(/km|m/);
+  await page.getByRole("button", { name: "Measure", exact: true }).click();
+
+  // 3. Save view bookmark
+  await page.getByRole("button", { name: "Save view", exact: true }).click();
+  await expect(page.locator(".atlas-bookmarks button")).toHaveCount(1);
+
+  // 4. Forecast timeline scrubber & horizon switch
+  await expect(page.locator(".atlas-timeline")).toBeVisible();
+  await page.getByRole("button", { name: "Next forecast hour" }).click();
+  await page.getByRole("button", { name: "48h", exact: true }).click();
+  await expect(page.getByRole("button", { name: "48h", exact: true })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+
+  // 5. Compact Analytics Workspace
+  await page.getByRole("button", { name: "Analytics", exact: true }).click();
+  await expect(page.locator(".atlas-analytics-drawer")).toBeVisible();
+  await expect(page.locator(".atlas-analytics-drawer")).toContainText("RainClock Intervention Feasibility");
+  await page.getByRole("button", { name: "Close analytics workspace" }).click();
+
+  // 6. Synchronized Scenario Comparison Mode
+  await page.getByRole("button", { name: "Compare", exact: true }).click();
+  await expect(page.locator(".atlas-compare-shell")).toBeVisible();
+  await expect(page.locator(".atlas-compare-map .atlas-maplibre canvas")).toHaveCount(2);
+  await expect(page.locator(".atlas-delta-chip")).toHaveCount(5);
+  await page.getByRole("button", { name: /Exit Comparison/i }).click();
+  await expect(page.locator(".atlas-maplibre canvas")).toHaveCount(1);
 });

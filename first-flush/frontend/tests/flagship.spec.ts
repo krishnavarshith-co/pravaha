@@ -72,7 +72,7 @@ test("District layers preserve graph, camera overrides, fullscreen, and six-stag
     .click();
   await expect(page.locator(".atlas-details h2")).toHaveText("Worli Market Nala");
   await expect(
-    page.getByRole("link", { name: /Record inspection/ }),
+    page.getByRole("link", { name: /Open Daily Monitoring/ }),
   ).toHaveAttribute("href", "/daily-monitoring?station=MUM-DR-004");
   await page.getByRole("button", { name: "Outfall", exact: true }).click();
   await page.getByRole("button", { name: "Junction", exact: true }).click();
