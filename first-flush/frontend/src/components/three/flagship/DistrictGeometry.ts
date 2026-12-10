@@ -16,6 +16,8 @@ export const BLOCKS = [
   { x: 43, z: 1, w: 15, d: 10, h: 7, type: 3 },
   { x: 1, z: -15, w: 10, d: 9, h: 12, type: 2 },
   { x: 56, z: -47, w: 15, d: 14, h: 21, type: 0 },
+  { x: -58, z: -31, w: 12, d: 11, h: 11, type: 3 },
+  { x: 14, z: -58, w: 14, d: 11, h: 18, type: 2 },
 ] as const;
 export type MaterialKey =
   | "stone"
@@ -365,8 +367,13 @@ export function buildDistrict() {
         box("glass",b.x+b.w/2+.3,y+f*storey-.7,b.z,.06,1,b.d*.85);
       }
     }
-    // Paving apron and accessible threshold connecting building to streetscape.
+    // Paving apron and accessible threshold connecting building to streetscape + rooftop utility cylinders.
     box("concrete", b.x, y + 0.025, b.z + b.d / 2 + 1.15, b.w + 2.2, 0.05, 2.4);
+    if (b.type === 0 || b.type === 2) {
+      cylinder("metal", b.x - b.w * 0.28, roofY + 0.85, b.z + b.d * 0.22, 0.65, 1.5);
+      cylinder("concrete", b.x - b.w * 0.28, roofY + 1.68, b.z + b.d * 0.22, 0.7, 0.16);
+      box("warm", b.x, y + 3.15, b.z + b.d / 2 + 0.85, b.w * 0.84, 0.14, 1.65);
+    }
   }
 
   // Engineered coastal arterial roads with granite kerbs and lane markings.
@@ -398,6 +405,27 @@ export function buildDistrict() {
     box("darkMetal", x, 1.88, 9.35, 1.12, 0.04, 0.5);
     for (let g = 0; g < 9; g++)
       box("metal", x - 0.48 + g * 0.12, 1.91, 9.35, 0.045, 0.04, 0.48);
+  }
+
+  // Secondary commercial lane drainage grates & market canopy shelters
+  for (let x = -54; x < 60; x += 14) {
+    box("stone", x, 1.845, -21.1, 1.25, 0.06, 0.58);
+    box("darkMetal", x, 1.88, -21.1, 1.0, 0.04, 0.42);
+  }
+  for (const mx of [-21, -7, 13]) {
+    box("warm", mx, 4.1, -18.2, 4.6, 0.12, 2.8, 0.06);
+    for (const dx of [-2.0, 2.0]) {
+      cylinder("darkMetal", mx + dx, 2.9, -18.2, 0.08, 2.3);
+    }
+  }
+
+  // Conceptual Coastal Outfall Structure (headwall, wingwalls & stainless louver screen)
+  box("concrete", 22.5, 1.05, 15.8, 6.2, 2.5, 2.6);
+  box("concrete", 19.2, 1.25, 17.1, 0.75, 2.1, 3.6);
+  box("concrete", 25.8, 1.25, 17.1, 0.75, 2.1, 3.6);
+  box("darkMetal", 22.5, 0.65, 17.15, 3.4, 1.35, 0.25);
+  for (let b = -3; b <= 3; b++) {
+    box("metal", 22.5 + b * 0.46, 0.65, 17.28, 0.07, 1.3, 0.1);
   }
 
   // Curved masonry coastal retaining seawall, coping, stepped buttresses, promenade & platinum balustrade.

@@ -111,7 +111,7 @@ export function RiskStatusBadge({
   return (
     <span
       className={cn(
-        "inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full border text-xs font-semibold uppercase tracking-wider tabular-nums",
+        "inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full border text-xs font-semibold uppercase tracking-wider tabular-nums whitespace-nowrap shrink-0",
         styles[cat] || styles.unassessed,
         className
       )}
@@ -416,6 +416,17 @@ export function FrostedFloatingToolbar({
 
 export function Skeleton({ className }: { className?: string }) {
   return <div className={cn("skeleton", className)} />;
+}
+
+export function TableSkeleton({ rows = 5 }: { rows?: number }) {
+  return (
+    <div className="space-y-2.5 py-2" aria-busy="true" aria-label="Loading records">
+      <Skeleton className="h-9 w-full rounded-lg opacity-70" />
+      {Array.from({ length: rows }).map((_, i) => (
+        <Skeleton key={i} className="h-12 w-full rounded-lg opacity-85" />
+      ))}
+    </div>
+  );
 }
 
 export function PageSkeleton() {

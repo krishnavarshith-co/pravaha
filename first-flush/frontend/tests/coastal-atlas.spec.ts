@@ -202,6 +202,7 @@ test("Atlas: lazy live 3D, selected node parity and return to geographic context
       exact: true,
     }),
   ).toHaveAttribute("aria-pressed", "true");
+  await page.getByRole("button", { name: "Geographic Context", exact: true }).click();
   await page.getByRole("button", { name: "Coastal Atlas", exact: true }).click();
   await expect(
     page.locator(".atlas-marker.is-selected .atlas-marker-label"),

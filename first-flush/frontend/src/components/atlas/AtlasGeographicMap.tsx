@@ -57,8 +57,8 @@ export interface AtlasGeographicMapProps {
   compact?: boolean;
 }
 
-const DEFAULT_CENTER: [number, number] = [72.842, 19.048];
-const DEFAULT_ZOOM = 12.1;
+const DEFAULT_CENTER: [number, number] = [72.846, 19.048];
+const DEFAULT_ZOOM = 12.6;
 
 export default function AtlasGeographicMap({
   locations,
@@ -328,189 +328,211 @@ export default function AtlasGeographicMap({
     collisionRef.current = updateLabelCollisions;
   }, [updateLabelCollisions]);
 
-  // 1. Initialize MapLibre GL engine once
+  // 1. Initialize MapLibre GL engine cleanly (aborts in-flight worker load safely during rapid WebKit navigation)
   useEffect(() => {
     mountedRef.current = true;
     const el = containerRef.current;
     if (!el || !webglSupported) return;
 
-    const initialMeta = MAP_STYLES.find((s) => s.id === styleId) || MAP_STYLES[0];
-    if (typeof window !== "undefined") {
+    let cancelled = false;
+    let disposeMap: (() => void) | null = null;
+    const delayMs = compact ? 250 : 80;
+
+    const bootTimer = window.setTimeout(() => {
+      if (cancelled || !mountedRef.current) return;
+      const initialMeta = MAP_STYLES.find((s) => s.id === styleId) || MAP_STYLES[0];
       const workerUrl = new URL("/vendor/maplibre-gl-worker.js", window.location.origin).href;
       if (maplibregl.getWorkerUrl() !== workerUrl) {
         maplibregl.setWorkerUrl(workerUrl);
       }
-    }
-    let map: maplibregl.Map;
-    try {
-      map = new maplibregl.Map({
-        container: el,
-        style: buildAtlasMapStyle({ styleId, layers, offlineFallbackOnly: false }),
-        center: DEFAULT_CENTER,
-        zoom: DEFAULT_ZOOM,
-        pitch: initialMeta.defaultPitch,
-        bearing: initialMeta.defaultBearing,
-        minZoom: 8.5,
-        maxZoom: 18.5,
-        attributionControl: false,
-        dragRotate: true,
-        touchPitch: true,
-      });
-    } catch {
-      return;
-    }
 
-    map.addControl(
-      new maplibregl.AttributionControl({ compact: true }),
-      "bottom-right",
-    );
-    map.addControl(
-      new maplibregl.ScaleControl({ unit: "metric" }),
-      "bottom-left",
-    );
-
-    const recordDataset = () => {
-      if (!el) return;
-      const b = map.getBounds();
-      el.dataset.mapZoom = map.getZoom().toFixed(2);
-      el.dataset.mapPitch = map.getPitch().toFixed(1);
-      el.dataset.mapBearing = map.getBearing().toFixed(1);
-      el.dataset.mapBounds = `${b.getWest().toFixed(4)},${b.getSouth().toFixed(4)},${b.getEast().toFixed(4)},${b.getNorth().toFixed(4)}`;
-    };
-
-    const handleMove = () => {
-      recordDataset();
-      collisionRef.current();
-      if (!suppressMoveSync.current) {
-        const c = map.getCenter();
-        callbacksRef.current.onCameraChange?.({
-          center: [c.lng, c.lat],
-          zoom: map.getZoom(),
-          pitch: map.getPitch(),
-          bearing: map.getBearing(),
+      let map: maplibregl.Map;
+      try {
+        map = new maplibregl.Map({
+          container: el,
+          style: buildAtlasMapStyle({ styleId, layers, offlineFallbackOnly: false }),
+          center: DEFAULT_CENTER,
+          zoom: DEFAULT_ZOOM,
+          pitch: initialMeta.defaultPitch,
+          bearing: initialMeta.defaultBearing,
+          minZoom: 8.5,
+          maxZoom: 18.5,
+          attributionControl: false,
+          dragRotate: true,
+          touchPitch: true,
         });
+      } catch {
+        return;
       }
-    };
 
-    const handleManual = () => {
-      fitOnResize.current = false;
-      clearTraceTimers();
-      map.stop();
-      callbacksRef.current.onManual?.();
-    };
-
-    const handleUserGesture = (ev?: { originalEvent?: Event }) => {
-      if (!ev?.originalEvent) return;
-      handleManual();
-    };
-
-    let readySent = false;
-    const ensureReady = () => {
-      if (!mountedRef.current) return;
-      if (!readySent) {
-        readySent = true;
-        setMapReady(true);
+      map.addControl(
+        new maplibregl.AttributionControl({ compact: true }),
+        "bottom-right",
+      );
+      map.addControl(
+        new maplibregl.ScaleControl({ unit: "metric" }),
+        "bottom-left",
+      );
+      if (compact) {
+        map.addControl(
+          new maplibregl.NavigationControl({ showCompass: false }),
+          "top-right",
+        );
       }
-      syncGeoJsonToMap(map);
-      recordDataset();
-      collisionRef.current();
-    };
 
-    map.on("style.load", ensureReady);
+      const recordDataset = () => {
+        if (!el) return;
+        const b = map.getBounds();
+        el.dataset.mapZoom = map.getZoom().toFixed(2);
+        el.dataset.mapPitch = map.getPitch().toFixed(1);
+        el.dataset.mapBearing = map.getBearing().toFixed(1);
+        el.dataset.mapBounds = `${b.getWest().toFixed(4)},${b.getSouth().toFixed(4)},${b.getEast().toFixed(4)},${b.getNorth().toFixed(4)}`;
+      };
 
-    map.on("load", () => {
-      ensureReady();
-      if (mountedRef.current) setTileState("ready");
-    });
-
-    map.on("styledata", () => {
-      if (mountedRef.current) syncGeoJsonToMap(map);
-    });
-
-    map.on("sourcedata", (ev: maplibregl.MapSourceDataEvent) => {
-      if (!mountedRef.current) return;
-      if (
-        (ev.sourceId === "openmaptiles" ||
-          ev.sourceId === "esri-satellite" ||
-          ev.sourceId === "mapterhorn-dem") &&
-        ev.isSourceLoaded
-      ) {
-        setTileState((prev) => (prev === "loading" ? "ready" : prev));
-      }
-    });
-
-    map.on("idle", () => {
-      if (mountedRef.current) setTileState((prev) => (prev === "loading" ? "ready" : prev));
-    });
-
-    map.on("error", (ev: maplibregl.ErrorEvent & { sourceId?: string }) => {
-      if (!mountedRef.current) return;
-      const srcId = ev?.sourceId;
-      const msg = String(ev?.error?.message || ev?.error || "");
-      const isExternalSource =
-        srcId === "openmaptiles" ||
-        srcId === "esri-satellite" ||
-        srcId === "mapterhorn-dem" ||
-        msg.includes("openfreemap") ||
-        msg.includes("arcgisonline") ||
-        msg.includes("mapterhorn");
-      if (isExternalSource) {
-        setTileState("error");
-        if (srcId === "openmaptiles" || msg.includes("openfreemap")) {
-          setOfflineFallback(true);
+      const handleMove = () => {
+        recordDataset();
+        collisionRef.current();
+        if (!suppressMoveSync.current) {
+          const c = map.getCenter();
+          callbacksRef.current.onCameraChange?.({
+            center: [c.lng, c.lat],
+            zoom: map.getZoom(),
+            pitch: map.getPitch(),
+            bearing: map.getBearing(),
+          });
         }
-      }
-    });
+      };
 
-    map.on("move", handleMove);
-    map.on("moveend", handleMove);
-    map.on("dragstart", handleUserGesture);
-    map.on("rotatestart", handleUserGesture);
-    map.on("pitchstart", handleUserGesture);
-    map.on("click", (e: maplibregl.MapMouseEvent) => {
-      if (measureModeRef.current) {
-        callbacksRef.current.onAddMeasurePoint?.([e.lngLat.lng, e.lngLat.lat]);
-      }
-    });
+      const handleManual = () => {
+        fitOnResize.current = false;
+        clearTraceTimers();
+        map.stop();
+        callbacksRef.current.onManual?.();
+      };
 
-    const onWheel = () => handleManual();
-    el.addEventListener("wheel", onWheel, { passive: true });
+      const handleUserGesture = (ev?: { originalEvent?: Event }) => {
+        if (!ev?.originalEvent) return;
+        handleManual();
+      };
 
-    const resize = new ResizeObserver(() => {
-      if (!el.clientWidth || !el.clientHeight) return;
-      map.resize();
-      if (fitOnResize.current && !map.isMoving() && locationsRef.current.length) {
-        const bounds = new maplibregl.LngLatBounds();
-        locationsRef.current.forEach((l) => bounds.extend([l.longitude, l.latitude]));
-        const p = paddingRef.current;
-        map.fitBounds(bounds, {
-          padding:
-            window.innerWidth >= 1024
-              ? p
-              : { top: 44, bottom: Math.max(56, p.bottom), left: 32, right: 32 },
-          maxZoom: 13.8,
-          duration: 0,
-        });
-      }
-      collisionRef.current();
-    });
-    resize.observe(el);
+      let readySent = false;
+      const ensureReady = () => {
+        if (!mountedRef.current || cancelled) return;
+        if (!readySent) {
+          readySent = true;
+          setMapReady(true);
+        }
+        syncGeoJsonToMap(map);
+        recordDataset();
+        collisionRef.current();
+      };
 
-    mapRef.current = map;
-    const markers = markersRef.current;
+      map.on("style.load", ensureReady);
+
+      map.on("load", () => {
+        ensureReady();
+        if (mountedRef.current && !cancelled) setTileState("ready");
+      });
+
+      map.on("styledata", () => {
+        if (mountedRef.current && !cancelled) syncGeoJsonToMap(map);
+      });
+
+      map.on("sourcedata", (ev: maplibregl.MapSourceDataEvent) => {
+        if (!mountedRef.current || cancelled) return;
+        if (
+          (ev.sourceId === "openmaptiles" ||
+            ev.sourceId === "esri-satellite" ||
+            ev.sourceId === "mapterhorn-dem") &&
+          ev.isSourceLoaded
+        ) {
+          setTileState((prev) => (prev === "loading" ? "ready" : prev));
+        }
+      });
+
+      map.on("idle", () => {
+        if (mountedRef.current && !cancelled) setTileState((prev) => (prev === "loading" ? "ready" : prev));
+      });
+
+      map.on("error", (ev: maplibregl.ErrorEvent & { sourceId?: string }) => {
+        if (!mountedRef.current || cancelled) return;
+        const srcId = ev?.sourceId;
+        const msg = String(ev?.error?.message || ev?.error || "");
+        const isExternalSource =
+          srcId === "openmaptiles" ||
+          srcId === "esri-satellite" ||
+          srcId === "mapterhorn-dem" ||
+          msg.includes("openfreemap") ||
+          msg.includes("arcgisonline") ||
+          msg.includes("mapterhorn");
+        if (isExternalSource) {
+          setTileState("error");
+          if (srcId === "openmaptiles" || msg.includes("openfreemap")) {
+            setOfflineFallback(true);
+          }
+        }
+      });
+
+      map.on("move", handleMove);
+      map.on("moveend", handleMove);
+      map.on("dragstart", handleUserGesture);
+      map.on("rotatestart", handleUserGesture);
+      map.on("pitchstart", handleUserGesture);
+      map.on("click", (e: maplibregl.MapMouseEvent) => {
+        if (measureModeRef.current) {
+          callbacksRef.current.onAddMeasurePoint?.([e.lngLat.lng, e.lngLat.lat]);
+        }
+      });
+
+      const onWheel = () => handleManual();
+      el.addEventListener("wheel", onWheel, { passive: true });
+
+      const resize = new ResizeObserver(() => {
+        if (!el.clientWidth || !el.clientHeight) return;
+        map.resize();
+        if (fitOnResize.current && !map.isMoving() && locationsRef.current.length) {
+          const bounds = new maplibregl.LngLatBounds();
+          locationsRef.current.forEach((l) => bounds.extend([l.longitude, l.latitude]));
+          const p = paddingRef.current;
+          map.fitBounds(bounds, {
+            padding:
+              window.innerWidth >= 1024
+                ? { top: 42, bottom: Math.max(88, p.bottom), left: 36, right: 36 }
+                : { top: 40, bottom: Math.max(56, p.bottom), left: 24, right: 24 },
+            maxZoom: 14.1,
+            duration: 0,
+          });
+        }
+        collisionRef.current();
+      });
+      resize.observe(el);
+
+      mapRef.current = map;
+      const markers = markersRef.current;
+
+      const teardown = () => {
+        clearTraceTimers();
+        resize.disconnect();
+        el.removeEventListener("wheel", onWheel);
+        popupRef.current?.remove();
+        popupRef.current = null;
+        markers.forEach(({ marker }) => marker.remove());
+        markers.clear();
+        try {
+          map.remove();
+        } catch {}
+        mapRef.current = null;
+        setMapReady(false);
+      };
+
+      disposeMap = teardown;
+    }, delayMs);
 
     return () => {
+      cancelled = true;
       mountedRef.current = false;
-      clearTraceTimers();
-      resize.disconnect();
-      el.removeEventListener("wheel", onWheel);
-      popupRef.current?.remove();
-      popupRef.current = null;
-      markers.forEach(({ marker }) => marker.remove());
-      markers.clear();
-      map.remove();
-      mapRef.current = null;
-      setMapReady(false);
+      window.clearTimeout(bootTimer);
+      disposeMap?.();
     };
     // Initial map lifecycle mounted once per retry/webgl session; dynamic style/layers sync in dedicated effect.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -591,9 +613,9 @@ export default function AtlasGeographicMap({
     map.fitBounds(bounds, {
       padding:
         window.innerWidth >= 1024
-          ? pad
-          : { top: 44, bottom: Math.max(56, pad.bottom), left: 32, right: 32 },
-      maxZoom: 13.8,
+          ? { top: 42, bottom: Math.max(88, pad.bottom), left: 36, right: 36 }
+          : { top: 40, bottom: Math.max(56, pad.bottom), left: 24, right: 24 },
+      maxZoom: 14.1,
       ...(isInitialForMap
         ? {
             pitch: meta?.defaultPitch ?? 32,
@@ -707,8 +729,8 @@ export default function AtlasGeographicMap({
       locations.forEach((l) => bounds.extend([l.longitude, l.latitude]));
       const meta = MAP_STYLES.find((s) => s.id === styleId);
       map.fitBounds(bounds, {
-        padding: window.innerWidth >= 1024 ? paddingRef.current : 56,
-        maxZoom: 13.8,
+        padding: window.innerWidth >= 1024 ? { top: 42, bottom: Math.max(88, paddingRef.current.bottom), left: 36, right: 36 } : 48,
+        maxZoom: 14.1,
         pitch: meta?.defaultPitch ?? 32,
         bearing: meta?.defaultBearing ?? -8,
         duration: dur,
@@ -1060,7 +1082,11 @@ export default function AtlasGeographicMap({
         <div className="atlas-conceptual-pill" aria-label="Conceptual coordinates notice">
           <span>{activeMeta?.label}</span>
           <span>·</span>
-          <span>Conceptual station coordinates — not surveyed infrastructure</span>
+          <span>
+            {styleId === "satellite" || layers.satellite.visible
+              ? "Satellite mosaic boundaries originate from Esri/Vantor provider tiles · Conceptual coordinates"
+              : "Conceptual station coordinates — not surveyed infrastructure"}
+          </span>
         </div>
       )}
     </div>

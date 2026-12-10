@@ -44,6 +44,8 @@ export default function AnalyticsPage() {
   const [data, setData] = useState<AnalyticsSummary | null>(null);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState("");
+  const [stationFilter, setStationFilter] = useState("all");
+  const [dateFilter, setDateFilter] = useState<"all" | "24h" | "7d">("all");
 
   useEffect(() => {
     let active = true;
@@ -78,6 +80,26 @@ export default function AnalyticsPage() {
     observedMm: pt.data_kind === "observed" ? pt.precipitation_mm : 0,
     forecastMm: pt.data_kind !== "observed" ? pt.precipitation_mm : 0,
   }));
+
+  const stationOptions = data?.inspections_per_location || [];
+  const filteredInspections = stationFilter === "all"
+    ? stationOptions
+    : stationOptions.filter((s) => s.location_id === stationFilter);
+
+  const referenceMs = (data?.recovery_traceability || []).reduce((latest, rec) => {
+    const t = rec.collection_date ? new Date(rec.collection_date).getTime() : 0;
+    return Number.isFinite(t) && t > latest ? t : latest;
+  }, 0);
+
+  const filteredRecoveryTraceability = (data?.recovery_traceability || []).filter((rec) => {
+    if (stationFilter !== "all" && rec.location_id !== stationFilter) return false;
+    if (dateFilter !== "all" && referenceMs > 0 && rec.collection_date) {
+      const recMs = new Date(rec.collection_date).getTime();
+      const maxAge = dateFilter === "24h" ? 24 * 3600 * 1000 : 7 * 24 * 3600 * 1000;
+      if (referenceMs - recMs > maxAge) return false;
+    }
+    return true;
+  });
 
   const weightComparisonData = [
     {
@@ -123,6 +145,52 @@ export default function AnalyticsPage() {
           </span>
         )}
       </div>
+
+      {/* Station & Date Range Slice Filters */}
+      <GlassPanel className="py-3 px-4 flex flex-wrap items-center justify-between gap-3">
+        <div className="flex flex-wrap items-center gap-2.5 text-xs">
+          <span className="font-mono text-[11px] font-semibold text-[#52645E] uppercase">
+            Slice Filter
+          </span>
+          <select
+            aria-label="Filter analytics by station"
+            value={stationFilter}
+            onChange={(e) => setStationFilter(e.target.value)}
+            data-testid="analytics-station-filter"
+            className="glass-input px-3 py-1.5 text-xs min-h-[36px]"
+          >
+            <option value="all">All Monitored Stations</option>
+            {stationOptions.map((st) => (
+              <option key={st.location_id} value={st.location_id}>
+                {st.code} · {st.name}
+              </option>
+            ))}
+          </select>
+          <select
+            aria-label="Filter analytics by date range"
+            value={dateFilter}
+            onChange={(e) => setDateFilter(e.target.value as "all" | "24h" | "7d")}
+            data-testid="analytics-date-filter"
+            className="glass-input px-3 py-1.5 text-xs min-h-[36px]"
+          >
+            <option value="all">All Dates</option>
+            <option value="24h">Latest 24 Hours</option>
+            <option value="7d">Latest 7 Days</option>
+          </select>
+        </div>
+        {(stationFilter !== "all" || dateFilter !== "all") && (
+          <button
+            type="button"
+            onClick={() => {
+              setStationFilter("all");
+              setDateFilter("all");
+            }}
+            className="text-xs font-medium text-[#19463F] hover:underline cursor-pointer"
+          >
+            Reset filters
+          </button>
+        )}
+      </GlassPanel>
 
       {/* Summary KPIs */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
@@ -227,7 +295,7 @@ export default function AnalyticsPage() {
           </div>
           <div className="h-64 w-full">
             <ResponsiveContainer width="100%" height="100%">
-              <BarChart data={data?.inspections_per_location || []}>
+              <BarChart data={filteredInspections}>
                 <CartesianGrid strokeDasharray="3 3" stroke="#D8DDD5" />
                 <XAxis dataKey="code" stroke="#65756F" fontSize={11} />
                 <YAxis yAxisId="count" stroke="#77978D" fontSize={11} allowDecimals={false} width={38} />
@@ -393,7 +461,7 @@ export default function AnalyticsPage() {
                 </tr>
               </thead>
               <tbody>
-                {(data?.recovery_traceability || []).map((rec) => (
+                {filteredRecoveryTraceability.map((rec) => (
                   <tr key={rec.id} className="border-b border-white/5">
                     <td className="py-2.5 pr-3 font-mono text-sea-glass">{rec.recovery_number}</td>
                     <td className="py-2.5 pr-3 font-medium text-soft-ivory">{rec.location_name}</td>

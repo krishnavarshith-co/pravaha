@@ -122,7 +122,7 @@ export default function RainClockPage() {
       </div>
 
       <RainClockTimeline plan={plan} pending={computing}/>
-      <RainClockSpatialPlan plan={plan}/>
+      <RainClockSpatialPlan plan={plan} safetyLockoutActive={Boolean(demoState?.safety_lockout_active)}/>
       <div className="grid lg:grid-cols-12 gap-6">
         {/* What-If Controls */}
         <GlassPanel variant="elevated" className="lg:col-span-4 space-y-5">
@@ -408,7 +408,7 @@ export default function RainClockPage() {
                           <span className="text-muted-silver">High/Critical</span>
                           <span className="text-emerald-aqua">{item.high_risk_covered}</span>
                         </div>
-                        <div className="flex justify-between">
+                        <div className="flex justify-between gap-3">
                           <span className="text-muted-silver">Feasible Window</span>
                           <span className={item.feasible_within_window ? "text-emerald-aqua" : "text-risk-critical"}>
                             {item.feasible_within_window ? "Yes" : "Overruns"}

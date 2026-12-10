@@ -104,8 +104,17 @@ export function CoastalWaterSurface({
   });
 
   useEffect(() => {
-    uniforms.current.uRain.value = Math.max(0, Math.min(1.2, rainfall / 36));
-  }, [rainfall]);
+    const r = Math.max(0, Math.min(1.2, rainfall / 36));
+    uniforms.current.uRain.value = r;
+    const isStorm = rainfall >= 28;
+    const isCalm = rainfall < 2;
+    uniforms.current.uDeepColor.value.set(
+      isStorm ? "#254549" : isCalm ? "#2E6A62" : deepColor,
+    );
+    uniforms.current.uShallowColor.value.set(
+      isStorm ? "#5E8D8A" : isCalm ? "#8EC5BE" : "#85B4A3",
+    );
+  }, [rainfall, deepColor]);
 
   const [sizeW, sizeH] = size;
   const [segW, segH] = segments;
@@ -222,10 +231,15 @@ export function CoastalWaterSurface({
         float outfallPlume = uShore * exp(-outfallDist * 0.28) * (0.45 + 0.55 * uRain);
 
         vec3 baseWater = mix(uDeepColor, uShallowColor, clamp(shallowFactor * 0.72 + (1.0 - distFade) * 0.16, 0.0, 1.0));
+        vec3 viewDirW = normalize(cameraPosition - vWaterWorldPos);
+        float fresnel = pow(1.0 - max(dot(viewDirW, vec3(0.0, 1.0, 0.0)), 0.0), 4.0);
+        vec3 skyTint = mix(vec3(0.86, 0.91, 0.89), vec3(0.75, 0.82, 0.84), clamp(uRain, 0.0, 1.0));
+        baseWater = mix(baseWater, skyTint, clamp(fresnel * 0.52, 0.0, 0.55));
         float foamNoise = 0.5 + 0.5 * sin(vWaterWorldPos.x * 0.55 + uTime * 1.4) * cos(vWaterWorldPos.z * 0.7 - uTime * 1.1);
-        float shoreFoam = uShore * smoothstep(2.4, 0.0, distFromShore) * (0.32 + 0.25 * foamNoise);
+        float shoreWave = 0.5 + 0.5 * sin(distFromShore * 2.1 - uTime * (1.8 + uRain * 1.4));
+        float shoreFoam = uShore * smoothstep(2.8, 0.0, distFromShore) * (0.28 + 0.32 * foamNoise * shoreWave);
         float plumeFoam = outfallPlume * (0.38 + 0.25 * sin(outfallDist * 2.4 - uTime * 2.2));
-        diffuseColor.rgb = mix(baseWater, uFoamColor, clamp(shoreFoam * 0.42 + plumeFoam * 0.35, 0.0, 0.6));
+        diffuseColor.rgb = mix(baseWater, uFoamColor, clamp(shoreFoam * 0.48 + plumeFoam * 0.42 + uRain * 0.08 * fresnel, 0.0, 0.68));
         `,
       );
 

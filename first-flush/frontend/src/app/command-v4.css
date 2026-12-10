@@ -1,0 +1,493 @@
+/* ==========================================================================
+   PRAVAHA — SIGNATURE COMMAND EXPERIENCE V4
+   Authenticated enterprise command design system (scoped to .app-shell & dialogs).
+   Preserves public landing & sign-in pages identically.
+   ========================================================================== */
+
+.app-shell,
+dialog:modal {
+  /* V4 Global Design Tokens */
+  --v4-porcelain: #FAF9F6;
+  --v4-ivory: #F2F1EB;
+  --v4-surface: #FDFCF9;
+  --v4-jade: #19463F;
+  --v4-ink: #182D29;
+  --v4-sage: #B8CBC3;
+  --v4-glacier: #B5D3D2;
+  --v4-bronze: #AE9470;
+  --v4-secondary: #52645E;
+  --v4-border: #D9DFD7;
+
+  /* Remap semantic variables inside authenticated command workspace */
+  --color-porcelain: #FAF9F6;
+  --color-alabaster: #FAF9F6;
+  --color-obsidian: #FAF9F6;
+  --color-atlantic-black: #FAF9F6;
+  --color-ocean-slate: #F2F1EB;
+  --color-limestone: #F2F1EB;
+  --color-midnight-navy: #FDFCF9;
+  --color-elevated-surface: #FDFCF9;
+  --color-titanium-blue: #F2F1EB;
+  --color-mineral-mist: #F2F1EB;
+  --color-petrol-jade: #19463F;
+  --color-ocean-crystal: #19463F;
+  --color-emerald-aqua: #19463F;
+  --color-glacial-platinum: #19463F;
+  --color-ink-primary: #182D29;
+  --color-soft-ivory: #182D29;
+  --color-ink-inverse: #182D29;
+  --color-ink-secondary: #52645E;
+  --color-ink-muted: #52645E;
+  --color-muted-silver: #52645E;
+  --color-muted: #52645E;
+  --color-mineral-sage: #B8CBC3;
+  --color-glacier-blue: #B5D3D2;
+  --color-champagne: #AE9470;
+  --color-bronze: #AE9470;
+  --color-mineral-border: #D9DFD7;
+  --surface-edge: #D9DFD7;
+
+  /* Typography override: Manrope primary, IBM Plex Mono scientific values, Newsreader editorial display */
+  --font-sans: var(--font-manrope), system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-display: var(--font-manrope), system-ui, -apple-system, sans-serif;
+
+  background-color: var(--v4-porcelain);
+  color: var(--v4-ink);
+  font-family: var(--font-sans);
+}
+
+/* Editorial page titles + disciplined operational heading hierarchy (Section 03) */
+.app-shell h1 {
+  font-family: var(--font-editorial);
+  font-weight: 500;
+  font-size: clamp(2.125rem, 2.5vw, 2.5rem); /* 34px – 40px */
+  line-height: 1.1;
+  letter-spacing: -0.025em;
+  color: var(--v4-ink);
+}
+
+.app-shell h2 {
+  font-family: var(--font-sans);
+  font-weight: 600;
+  font-size: clamp(1.25rem, 1.45vw, 1.5625rem); /* 20px – 25px */
+  line-height: 1.22;
+  letter-spacing: -0.02em;
+  color: var(--v4-ink);
+}
+
+.app-shell h3 {
+  font-family: var(--font-sans);
+  font-weight: 600;
+  font-size: clamp(1rem, 1.12vw, 1.1875rem); /* 16px – 19px */
+  line-height: 1.28;
+  letter-spacing: -0.014em;
+  color: var(--v4-ink);
+}
+
+.app-shell p,
+.app-shell li,
+.app-shell dd {
+  font-size: clamp(0.875rem, 0.91rem, 0.96875rem);
+  line-height: 1.56;
+}
+
+.app-shell .eyebrow {
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  letter-spacing: 0.08em;
+  font-weight: 600;
+  color: #7E6542;
+}
+
+.app-shell nav {
+  font-size: 0.875rem;
+}
+
+/* Sidebar & topbar refinements */
+.app-shell .glass-sidebar {
+  background: var(--v4-ivory);
+  border-right: 1px solid var(--v4-border);
+}
+
+.app-shell .glass-sidebar nav a {
+  font-size: 0.875rem;
+  font-weight: 500;
+  border-radius: 10px;
+  color: var(--v4-secondary);
+  transition:
+    background-color 140ms var(--ease-flow),
+    color 140ms var(--ease-flow),
+    border-color 140ms var(--ease-flow);
+}
+
+.app-shell .glass-sidebar nav a:hover {
+  background: color-mix(in oklab, var(--v4-sage) 28%, var(--v4-surface));
+  color: var(--v4-ink);
+}
+
+.app-shell .glass-sidebar nav a[aria-current="page"] {
+  background: var(--v4-jade);
+  color: var(--v4-porcelain);
+  border-color: var(--v4-jade);
+  box-shadow: 0 2px 8px -2px rgba(25, 70, 63, 0.25);
+}
+
+.app-shell .glass-nav {
+  background: color-mix(in oklab, var(--v4-porcelain) 94%, transparent);
+  border-bottom: 1px solid var(--v4-border);
+  box-shadow: none;
+}
+
+/* Crisp Architectural Surfaces (no washed-out cream, no heavy shadows) */
+.app-shell .glass-panel {
+  background: var(--v4-surface);
+  border: 1px solid var(--v4-border);
+  border-radius: 14px;
+  box-shadow:
+    0 1px 2px rgba(24, 45, 41, 0.04),
+    0 8px 24px -18px rgba(24, 45, 41, 0.14);
+}
+
+.app-shell .glass-panel-elevated,
+.app-shell .liquid-glass {
+  background: rgba(253, 252, 249, 0.96);
+  border: 1px solid var(--v4-border);
+  border-radius: 16px;
+  box-shadow:
+    0 4px 12px -4px rgba(24, 45, 41, 0.08),
+    0 18px 36px -24px rgba(24, 45, 41, 0.2);
+}
+
+.app-shell .glass-input {
+  background: #FFFFFF;
+  border: 1px solid #C8D0C6;
+  color: var(--v4-ink);
+  min-block-size: 40px;
+  border-radius: 10px;
+  font-size: 0.875rem;
+}
+
+.app-shell .glass-input:focus {
+  border-color: var(--v4-jade);
+  box-shadow: 0 0 0 3px color-mix(in oklab, var(--v4-jade) 14%, transparent);
+}
+
+/* Operational Primary & Secondary Buttons */
+.app-shell .btn-primary {
+  background: var(--v4-jade);
+  color: var(--v4-porcelain);
+  border: 1px solid #133832;
+  min-block-size: 40px;
+  padding: 0.55rem 1.15rem;
+  border-radius: 10px;
+  font-size: 0.875rem;
+  font-weight: 600;
+  box-shadow: 0 2px 8px -2px rgba(25, 70, 63, 0.24);
+}
+
+.app-shell .btn-primary:hover:not(:disabled) {
+  background: #133832;
+  transform: translateY(-1px);
+  box-shadow: 0 6px 16px -6px rgba(25, 70, 63, 0.34);
+}
+
+.app-shell .btn-secondary {
+  background: #FFFFFF;
+  color: var(--v4-ink);
+  border: 1px solid #C6CEC5;
+  min-block-size: 40px;
+  padding: 0.55rem 1.05rem;
+  border-radius: 10px;
+  font-size: 0.875rem;
+  font-weight: 500;
+  box-shadow: 0 1px 2px rgba(24, 45, 41, 0.04);
+}
+
+.app-shell .btn-secondary:hover:not(:disabled) {
+  background: var(--v4-ivory);
+  border-color: #9FB0A5;
+  transform: translateY(-1px);
+}
+
+/* KPI Metric Cards — sharp Bloomberg-grade hierarchy */
+.app-shell .metric-card {
+  background: var(--v4-surface);
+  border: 1px solid var(--v4-border);
+  border-top: 2px solid var(--v4-sage);
+  transition:
+    border-color 180ms var(--ease-flow),
+    box-shadow 180ms var(--ease-flow),
+    transform 180ms var(--ease-flow);
+}
+
+.app-shell a .metric-card:hover,
+.app-shell button .metric-card:hover {
+  border-color: var(--v4-jade);
+  border-top-color: var(--v4-jade);
+  box-shadow: 0 8px 20px -12px rgba(25, 70, 63, 0.24);
+  transform: translateY(-1px);
+}
+
+.app-shell .metric-card .metric-label {
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--v4-secondary);
+}
+
+.app-shell .metric-card .metric-value {
+  font-family: var(--font-mono);
+  font-weight: 600;
+  font-size: clamp(1.95rem, 2.5vw, 2.75rem);
+  line-height: 1.08;
+  letter-spacing: -0.04em;
+  color: var(--v4-ink);
+  margin-block: 8px 6px;
+}
+
+.app-shell .metric-card .metric-icon {
+  background: color-mix(in oklab, var(--v4-glacier) 24%, transparent);
+  border: 1px solid color-mix(in oklab, var(--v4-sage) 55%, transparent);
+  color: var(--v4-jade);
+}
+
+/* Data tables + Sticky scroll headers (modern-web-guidance) */
+.app-shell .table-wrapper {
+  overflow-x: auto;
+  overflow-y: visible;
+  max-inline-size: 100%;
+}
+
+.app-shell .table-sticky-container {
+  overflow: auto;
+  max-block-size: min(64dvh, 640px);
+  container-type: inline-size;
+  border-radius: 10px;
+}
+
+.app-shell table {
+  border-collapse: separate;
+  border-spacing: 0;
+  font-size: 0.84rem;
+}
+
+.app-shell table thead th {
+  position: sticky;
+  top: 0;
+  z-index: 4;
+  background: var(--v4-ivory);
+  color: var(--v4-secondary);
+  font-family: var(--font-sans);
+  font-size: 0.75rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  border-bottom: 1px solid var(--v4-border);
+  white-space: nowrap;
+}
+
+.app-shell table tbody tr {
+  border-bottom: 1px solid #EAEDE8;
+  transition: background-color 120ms ease;
+}
+
+.app-shell table tbody tr:hover {
+  background: color-mix(in oklab, var(--v4-ivory) 78%, transparent);
+}
+
+/* Responsive table scroll-state elevation when browser supports it */
+@supports (container-type: scroll-state) {
+  .app-shell .table-sticky-container {
+    container-type: scroll-state inline-size;
+  }
+  @container scroll-state(stuck: top) {
+    .app-shell table thead th {
+      box-shadow: 0 2px 6px rgba(24, 45, 41, 0.06);
+    }
+  }
+}
+
+/* Compact Demo Workspace Bar + Presentation V4 Toolbar */
+.demo-workspace-strip {
+  background: linear-gradient(90deg, var(--v4-porcelain) 0%, var(--v4-ivory) 55%, var(--v4-porcelain) 100%);
+  border-bottom: 1px solid var(--v4-border);
+}
+
+.presentation-toolbar-v4 {
+  background: linear-gradient(90deg, #FDFCF9 0%, #F2F1EB 100%);
+  border-bottom: 1px solid var(--v4-border);
+  min-block-size: 56px;
+}
+
+.presentation-notes-drawer {
+  background: #FDFCF9;
+  border-bottom: 1px solid var(--v4-border);
+  box-shadow: 0 14px 32px -18px rgba(24, 45, 41, 0.18);
+}
+
+/* Immediate visibility for safety warnings — never delay operational alerts */
+.unexpected-safety-banner,
+[data-testid="unexpected-safety-banner"],
+[data-testid="demo-safety-lockout-pill"] {
+  animation: none !important;
+  transition: none !important;
+}
+
+/* Skeleton shimmer */
+.v4-skeleton-row {
+  background: linear-gradient(
+    90deg,
+    #EEF1EC 0%,
+    #F8FAF7 50%,
+    #EEF1EC 100%
+  );
+  background-size: 200% 100%;
+  animation: skeleton-flow 1.4s ease-in-out infinite;
+  border-radius: 8px;
+}
+
+/* Full reduced-motion protection (Section 23) */
+@media (prefers-reduced-motion: reduce) {
+  .app-shell *,
+  .app-shell *::before,
+  .app-shell *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+html[data-reduce-motion="true"] .app-shell *,
+html[data-reduce-motion="true"] .app-shell *::before,
+html[data-reduce-motion="true"] .app-shell *::after {
+  animation-duration: 0.01ms !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: 0.01ms !important;
+}
+
+/* Command Center V4 overrides */
+.app-shell .command-center {
+  padding: 20px clamp(18px, 2.5vw, 34px) 32px;
+}
+
+.app-shell .command-masthead .metric-card {
+  min-height: 122px;
+  padding: 16px 15px !important;
+}
+
+.app-shell .command-masthead .metric-value {
+  font-size: clamp(1.75rem, 2.15vw, 2.35rem);
+  font-family: var(--font-mono);
+  font-weight: 600;
+}
+
+/* Shared MapLibre Coastal Atlas styles (ensures RainClock & Digital Twin share identical basemap + markers) */
+.atlas-maplibre-wrap {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  min-height: 360px;
+  background: #d4e4e7;
+}
+.atlas-maplibre {
+  width: 100%;
+  height: 100%;
+  min-height: 360px;
+  font-family: var(--font-manrope), sans-serif;
+}
+.planner-spatial-map {
+  height: 410px;
+  min-height: 410px !important;
+  position: relative;
+}
+.atlas-marker-host {
+  background: transparent;
+  border: 0;
+}
+.atlas-marker {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  border: 2px solid var(--risk, #19463f);
+  background: #fdfcf9;
+  box-shadow: 0 2px 8px #182d2b32;
+  color: var(--risk, #19463f);
+}
+.atlas-marker.is-selected {
+  outline: 2px solid #b39a72;
+  outline-offset: 5px;
+  box-shadow: 0 0 0 7px #fdfcf9aa;
+}
+.atlas-marker.is-safety-hold {
+  box-shadow: 0 0 0 4px rgba(183, 75, 73, 0.28);
+}
+.atlas-marker-symbol {
+  font-size: 21px;
+  line-height: 1;
+  font-family: serif;
+}
+.atlas-marker-team {
+  position: absolute;
+  top: -7px;
+  right: -7px;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: #19463f;
+  color: #fdfcf9;
+  font-family: var(--font-mono), monospace;
+  font-size: 9px;
+  font-weight: 700;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 1.5px solid #fdfcf9;
+}
+.atlas-marker-label {
+  position: absolute;
+  left: 36px;
+  top: 1px;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 7px;
+  background: #fdfcf9;
+  border: 1px solid #d9dfd7;
+  border-radius: 5px;
+  box-shadow: 0 2px 5px #182d2b16;
+  white-space: nowrap;
+  color: #182d29;
+  font: 10px var(--font-mono), monospace;
+}
+.atlas-marker-label i {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+}
+.atlas-marker-label b {
+  font-weight: 700;
+  color: #19463f;
+  padding-left: 4px;
+  border-left: 1px solid #d9dfd7;
+}
+.atlas-marker-label[data-collided="true"] {
+  opacity: 0;
+  pointer-events: none;
+}
+.atlas-map-message {
+  position: absolute;
+  top: 12px;
+  left: 12px;
+  max-width: calc(100% - 70px);
+  z-index: 450;
+  background: #fdfcf9;
+  border: 1px solid #d9dfd7;
+  padding: 7px 11px;
+  border-radius: 6px;
+  font-size: 11px;
+  box-shadow: 0 2px 6px #182d2b12;
+}
+

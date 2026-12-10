@@ -210,36 +210,44 @@ export default function DashboardPage() {
         </div>
       </div>
 
-      {/* Primary KPI Grid */}
+      {/* Primary KPI Grid — Actionable Navigation */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        <GlassMetricCard
-          title="Monitored Sites"
-          value={analytics?.active_locations ?? 0}
-          subtitle={`${highCriticalCount} high/critical priority · +${analytics?.supporting_nodes ?? 2} network nodes`}
-          provenance="persisted"
-          icon={<MapPin className="w-5 h-5" />}
-        />
-        <GlassMetricCard
-          title="Workflow Queue"
-          value={analytics?.pending_requests ?? 0}
-          subtitle={`${activeInterventionsCount} active interventions · ${analytics?.total_requests ?? 0} total`}
-          provenance="persisted"
-          icon={<ClipboardList className="w-5 h-5" />}
-        />
-        <GlassMetricCard
-          title="Measured Collected"
-          value={formatWeight(analytics?.total_weight_kg)}
-          subtitle={`From ${analytics?.total_cleanups ?? 0} logged field cleanups`}
-          provenance="observed"
-          icon={<Scale className="w-5 h-5" />}
-        />
-        <GlassMetricCard
-          title="Verified Recovery"
-          value={analytics?.verified_recoveries ?? 0}
-          subtitle={`${analytics?.unverified_recoveries ?? 0} pending · ${analytics?.partner_accepted_count ?? 0} partner-accepted`}
-          provenance="persisted"
-          icon={<Recycle className="w-5 h-5" />}
-        />
+        <Link prefetch={false} href="/digital-twin" className="block focus:outline-none">
+          <GlassMetricCard
+            title="Monitored Sites"
+            value={analytics?.active_locations ?? 0}
+            subtitle={`${highCriticalCount} high/critical priority · +${analytics?.supporting_nodes ?? 2} network nodes`}
+            provenance="persisted"
+            icon={<MapPin className="w-5 h-5" />}
+          />
+        </Link>
+        <Link prefetch={false} href="/requests" className="block focus:outline-none">
+          <GlassMetricCard
+            title="Workflow Queue"
+            value={analytics?.pending_requests ?? 0}
+            subtitle={`${activeInterventionsCount} active interventions · ${analytics?.total_requests ?? 0} total`}
+            provenance="persisted"
+            icon={<ClipboardList className="w-5 h-5" />}
+          />
+        </Link>
+        <Link prefetch={false} href="/daily-monitoring" className="block focus:outline-none">
+          <GlassMetricCard
+            title="Measured Collected"
+            value={formatWeight(analytics?.total_weight_kg)}
+            subtitle={`From ${analytics?.total_cleanups ?? 0} logged field cleanups`}
+            provenance="observed"
+            icon={<Scale className="w-5 h-5" />}
+          />
+        </Link>
+        <Link prefetch={false} href="/recovery" className="block focus:outline-none">
+          <GlassMetricCard
+            title="Verified Recovery"
+            value={analytics?.verified_recoveries ?? 0}
+            subtitle={`${analytics?.unverified_recoveries ?? 0} pending · ${analytics?.partner_accepted_count ?? 0} partner-accepted`}
+            provenance="persisted"
+            icon={<Recycle className="w-5 h-5" />}
+          />
+        </Link>
       </div>
 
       </div>
@@ -305,6 +313,47 @@ export default function DashboardPage() {
           <Link prefetch={false} href="/unexpected-rainfall" className="btn-secondary text-xs px-3.5 py-2 min-h-[38px]">
             Unexpected Rain Mode
           </Link>
+        </div>
+      </GlassPanel>
+
+      {/* Priority Intervention Queue (Top Ranked Sites) */}
+      <GlassPanel className="space-y-3" data-testid="command-priority-queue">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 className="text-base font-semibold text-ink-primary">Priority Station Watchlist</h2>
+            <p className="text-xs text-ink-secondary">
+              Highest-ranked monitored stations ordered by illustrative unweighted/renormalized score.
+            </p>
+          </div>
+          <Link prefetch={false} href="/rainclock" className="text-xs font-medium text-[#19463F] hover:underline inline-flex items-center gap-1">
+            Plan dispatch in RainClock <ArrowUpRight className="w-3.5 h-3.5" />
+          </Link>
+        </div>
+        <div className="grid md:grid-cols-3 gap-3">
+          {locations
+            .filter((l) => l.is_monitored)
+            .sort((a, b) => (riskByLoc.get(b.id)?.total_risk_score ?? -1) - (riskByLoc.get(a.id)?.total_risk_score ?? -1))
+            .slice(0, 3)
+            .map((loc, idx) => {
+              const r = riskByLoc.get(loc.id);
+              return (
+                <button
+                  key={loc.id}
+                  type="button"
+                  onClick={() => setSelectedLoc(loc)}
+                  className="text-left p-3.5 rounded-xl bg-[#FAF9F6] hover:bg-[#F2F1EB] border border-[#D9DFD7] transition-colors flex items-center justify-between gap-3 cursor-pointer"
+                >
+                  <div className="min-w-0">
+                    <span className="font-mono text-[11px] font-semibold text-[#52645E]">
+                      #{idx + 1} · {loc.location_id}
+                    </span>
+                    <p className="text-sm font-semibold text-[#182D29] truncate">{loc.name}</p>
+                    <p className="text-xs text-[#52645E] capitalize">{(loc.drainage_type || "drainage channel").replace(/_/g, " ")}</p>
+                  </div>
+                  <RiskStatusBadge category={r?.risk_category} score={r?.total_risk_score} />
+                </button>
+              );
+            })}
         </div>
       </GlassPanel>
 
@@ -420,17 +469,17 @@ export default function DashboardPage() {
       </GlassPanel>
 
       {/* Recent Observations & Data Freshness */}
-      <div className="grid lg:grid-cols-12 gap-6 min-w-0">
+      <div className="grid lg:grid-cols-12 gap-6 items-start min-w-0">
         <GlassPanel className="lg:col-span-7 space-y-4 min-w-0">
           <div className="flex items-center justify-between">
             <h2 className="text-lg font-semibold text-soft-ivory">Recent Field Observations</h2>
             <Link prefetch={false} href="/daily-monitoring" className="text-xs text-emerald-aqua hover:underline inline-flex items-center gap-1">
-              All inspections <ArrowUpRight className="w-3.5 h-3.5" />
+              All {analytics?.total_observations ?? ""} inspections <ArrowUpRight className="w-3.5 h-3.5" />
             </Link>
           </div>
           {analytics && analytics.recent_observations.length > 0 ? (
             <div className="space-y-2.5">
-              {analytics.recent_observations.map((obs) => (
+              {analytics.recent_observations.slice(0, 5).map((obs) => (
                 <div
                   key={obs.id}
                   className="flex items-center justify-between gap-3 p-3 rounded-xl bg-obsidian/50 border border-white/5"

@@ -168,11 +168,16 @@ test("RainClock map and assignment inspector share the selected API location", a
   await login(page);
   await page.goto("/rainclock");
   const planner = page.locator(".planner-spatial");
+  await expect(planner.locator(".atlas-maplibre canvas")).toBeVisible({ timeout: 20_000 });
+  await expect(planner.locator(".atlas-marker-host")).toHaveCount(7, { timeout: 20_000 });
   await planner.getByRole("button", { name: "DR-002", exact: true }).click();
   await expect(planner.locator("h2")).toHaveText("Santacruz West Culvert");
-  await expect(planner.locator(".twin-node.selected")).toContainText("MUM-DR-002");
-  await page.waitForTimeout(1000);
-  for (let i = 0; i < 3; i++) await planner.locator(".leaflet-control-zoom-out").click();
+  await expect(planner.locator(".atlas-marker.is-selected .atlas-marker-label")).toContainText("DR-002");
+  await page.waitForTimeout(800);
+  const zoomOut = planner.locator(".maplibregl-ctrl-zoom-out");
+  if (await zoomOut.isVisible().catch(() => false)) {
+    await zoomOut.click();
+  }
   await planner.getByTitle("Select Worli Market Nala", { exact: true }).click();
   await expect(planner.getByRole("button", { name: "DR-004", exact: true })).toHaveAttribute("aria-pressed", "true");
   await expect(planner.locator("h2")).toHaveText("Worli Market Nala");

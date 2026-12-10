@@ -74,7 +74,7 @@ export function buildAtlasMapStyle(options: {
       id: "pravaha-ocean-bg",
       type: "background",
       paint: {
-        "background-color": isSatellite ? "#2B4649" : "#D4E4E7",
+        "background-color": isSatellite ? "#1D383D" : "#B5D3D2",
       },
     },
     // Offline schematic fallback polygon layer (always present beneath network tiles)
@@ -84,7 +84,7 @@ export function buildAtlasMapStyle(options: {
       source: "pravaha-offline-schema",
       filter: ["==", ["get", "kind"], "land"],
       paint: {
-        "fill-color": ATLAS_PALETTE.porcelainIvory,
+        "fill-color": "#FAF9F6",
         "fill-opacity": 0.96,
       },
     },
@@ -94,8 +94,8 @@ export function buildAtlasMapStyle(options: {
       source: "pravaha-offline-schema",
       filter: ["==", ["get", "kind"], "green"],
       paint: {
-        "fill-color": "#DAE5DD",
-        "fill-opacity": 0.85,
+        "fill-color": "#DCE6DF",
+        "fill-opacity": 0.88,
       },
     },
     {
@@ -152,7 +152,7 @@ export function buildAtlasMapStyle(options: {
           source: "openmaptiles",
           "source-layer": "water",
           paint: {
-            "fill-color": isRisk ? "#CEDFE4" : "#B8D6DE",
+            "fill-color": isRisk ? "#CADCE0" : "#B5D3D2",
             "fill-opacity": basemapOpacity,
           },
         },
@@ -179,10 +179,11 @@ export function buildAtlasMapStyle(options: {
           "raster-opacity": layers.satellite.visible
             ? layers.satellite.opacity
             : isSatellite
-              ? 0.94
+              ? 0.96
               : 0,
-          "raster-saturation": isSatellite ? -0.08 : -0.15,
-          "raster-contrast": 0.04,
+          "raster-resampling": "linear",
+          "raster-saturation": isSatellite ? -0.06 : -0.14,
+          "raster-contrast": 0.05,
         },
       });
     }

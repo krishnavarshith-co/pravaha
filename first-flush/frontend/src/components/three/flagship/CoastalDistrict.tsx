@@ -1255,15 +1255,22 @@ export function CoastalDistrict({
   flowEnabled?: boolean;
   lowPower?: boolean;
 }) {
+  const isStorm = rainfall >= 28;
+  const isCalm = rainfall < 2;
+  const zenith = isStorm ? "#BFCFD1" : isCalm ? "#D8EBE8" : "#DCE8E4";
+  const mid = isStorm ? "#D3DFDF" : "#ECEFEA";
+  const horizon = isStorm ? "#DFDFD9" : "#F5F3EE";
+  const fogHex = isStorm ? "#CFD5D3" : "#E5E1D7";
+
   return (
     <>
       <RendererLifecycle/>
-      <color attach="background" args={["#ECEFEA"]} />
-      <fog attach="fog" args={["#E5E1D7", 150, 320]} />
+      <color attach="background" args={[mid]} />
+      <fog attach="fog" args={[fogHex, 150, 320]} />
       <AtmosphereSkyDome
-        zenithColor="#DCE8E4"
-        midColor="#ECEFEA"
-        horizonColor="#F5F3EE"
+        zenithColor={zenith}
+        midColor={mid}
+        horizonColor={horizon}
       />
       <hemisphereLight args={["#FDFCF9", "#A9BBB0", .9]} />
       <directionalLight

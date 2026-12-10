@@ -10,6 +10,7 @@ import {
   CloudRain,
   GitBranch,
   Layers,
+  LocateFixed,
   Map as MapIcon,
   MapPin,
   Mountain,
@@ -57,6 +58,8 @@ const OPERATING_MODES = [
 ];
 
 export default function AtlasLayersPanel({
+  activeView = "map",
+  onTopologyFit,
   onClose,
   styleId,
   onSelectStyle,
@@ -96,6 +99,8 @@ export default function AtlasLayersPanel({
   observationsCount,
   offlineMode,
 }: {
+  activeView?: "map" | "3d" | "topology";
+  onTopologyFit?: () => void;
   onClose: () => void;
   styleId: MapStyleId;
   onSelectStyle: (id: MapStyleId) => void;
@@ -155,34 +160,84 @@ export default function AtlasLayersPanel({
         </button>
       </div>
 
-      {/* 01 / Premium Map Styles & Quick Search */}
+      {/* 01 / Context-Aware Workspace Modes & Search */}
       <section>
-        <p className="atlas-kicker">01 / MAP STYLES & SEARCH</p>
-        <div className="atlas-style-grid" role="group" aria-label="Map styles">
-          {MAP_STYLES.map((st) => (
+        <p className="atlas-kicker">
+          {activeView === "map"
+            ? "01 / MAP STYLES & SEARCH"
+            : activeView === "3d"
+              ? "01 / 3D ENVIRONMENT & SEARCH"
+              : "01 / NETWORK TOPOLOGY & SEARCH"}
+        </p>
+
+        {activeView === "map" ? (
+          <div className="atlas-style-grid" role="group" aria-label="Map styles">
+            {MAP_STYLES.map((st) => (
+              <button
+                key={st.id}
+                type="button"
+                aria-pressed={styleId === st.id}
+                onClick={() => {
+                  onSelectStyle(st.id);
+                  onSwitchViewToMap();
+                }}
+                title={st.description}
+              >
+                <span className={`atlas-basemap-swatch ${st.id}`} />
+                <span>{st.shortLabel}</span>
+              </button>
+            ))}
             <button
-              key={st.id}
               type="button"
-              aria-pressed={styleId === st.id}
-              onClick={() => {
-                onSelectStyle(st.id);
-                onSwitchViewToMap();
-              }}
-              title={st.description}
+              onClick={onSwitchViewTo3D}
+              title="Switch to dedicated Three.js conceptual catchment model"
             >
-              <span className={`atlas-basemap-swatch ${st.id}`} />
-              <span>{st.shortLabel}</span>
+              <Box size={13} aria-hidden="true" />
+              <span>3D Twin</span>
             </button>
-          ))}
-          <button
-            type="button"
-            onClick={onSwitchViewTo3D}
-            title="Switch to dedicated Three.js conceptual catchment model"
-          >
-            <Box size={13} aria-hidden="true" />
-            <span>3D Twin</span>
-          </button>
-        </div>
+          </div>
+        ) : activeView === "3d" ? (
+          <div className="atlas-layer-grid" role="group" aria-label="3D environment view modes">
+            <button
+              type="button"
+              className="atlas-quick-btn"
+              aria-pressed={!layers.risk.visible}
+              onClick={() => onToggleLayer("risk", false)}
+            >
+              <Sparkles size={13} aria-hidden="true" />
+              <span>Environmental View</span>
+            </button>
+            <button
+              type="button"
+              className="atlas-quick-btn"
+              aria-pressed={layers.risk.visible}
+              onClick={() => onToggleLayer("risk", true)}
+            >
+              <AlertTriangle size={13} aria-hidden="true" />
+              <span>Risk Intelligence</span>
+            </button>
+          </div>
+        ) : (
+          <div className="atlas-layer-grid" role="group" aria-label="Topology focus modes">
+            <button
+              type="button"
+              className="atlas-quick-btn"
+              onClick={() => onTopologyFit?.()}
+            >
+              <LocateFixed size={13} aria-hidden="true" />
+              <span>Fit Network</span>
+            </button>
+            <button
+              type="button"
+              className="atlas-quick-btn"
+              aria-pressed={traceUpstream}
+              onClick={() => onToggleTraceUpstream(!traceUpstream)}
+            >
+              <GitBranch size={13} aria-hidden="true" />
+              <span>Upstream Trace</span>
+            </button>
+          </div>
+        )}
 
         <label className="atlas-search">
           <Search size={15} aria-hidden="true" />
@@ -260,13 +315,19 @@ export default function AtlasLayersPanel({
           ))}
         </div>
 
-        <details className="atlas-layers-accordion" open>
+        <details className="atlas-layers-accordion" open={activeView === "map"}>
           <summary>
             <Layers size={14} aria-hidden="true" />
-            All {LAYER_CATALOG.length} Geospatial & Operational Layers
+            {activeView === "map"
+              ? `All ${LAYER_CATALOG.length} Geospatial & Operational Layers`
+              : "Operational Overlay Layers"}
           </summary>
           <div className="atlas-layers-list">
-            {LAYER_CATALOG.map((meta) => {
+            {LAYER_CATALOG.filter((meta) =>
+              activeView === "map"
+                ? true
+                : !["basemap", "satellite", "terrain", "buildings"].includes(meta.key),
+            ).map((meta) => {
               const Icon = LAYER_ICONS[meta.key];
               const state = layers[meta.key];
               return (

@@ -187,6 +187,44 @@ export default function RequestsPage() {
       </div>
 
       {/* Filters */}
+      {/* 8-Stage Status Hierarchy Bar */}
+      <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-8 gap-2" data-testid="request-status-hierarchy">
+        {[
+          { key: "draft", label: "Draft", match: ["draft"] },
+          { key: "submitted", label: "Submitted", match: ["submitted", "under_review"] },
+          { key: "approved", label: "Approved", match: ["approved"] },
+          { key: "assigned", label: "Assigned", match: ["assigned"] },
+          { key: "in_progress", label: "In Progress", match: ["in_progress"] },
+          { key: "safety_hold", label: "Safety Hold", match: ["safety_hold"], warn: true },
+          { key: "verified", label: "Verification", match: ["evidence_pending", "verified"] },
+          { key: "closed", label: "Closed", match: ["closed"] },
+        ].map((stage) => {
+          const count = requests.filter((r) => stage.match.includes(r.status)).length;
+          const active = statusFilter === stage.key;
+          return (
+            <button
+              key={stage.key}
+              type="button"
+              onClick={() => setStatusFilter(active ? "all" : stage.key)}
+              aria-pressed={active}
+              className={`p-2.5 rounded-xl border text-left transition-colors cursor-pointer ${
+                active
+                  ? "bg-[#19463F] border-[#19463F] text-[#FAF9F6]"
+                  : stage.warn && count > 0
+                    ? "bg-[#B64C49]/10 border-[#B64C49]/35 text-[#9A3735]"
+                    : "bg-[#FDFCF9] border-[#D9DFD7] text-[#182D29] hover:bg-[#F2F1EB]"
+              }`}
+            >
+              <span className="block font-mono text-[10px] uppercase opacity-80 truncate">
+                {stage.label}
+              </span>
+              <strong className="font-mono text-lg font-semibold tabular-nums">{count}</strong>
+            </button>
+          );
+        })}
+      </div>
+
+      {/* Filters */}
       <GlassPanel className="flex flex-col md:flex-row gap-3 items-stretch md:items-end justify-between">
         <div className="flex-1">
           <search>
@@ -251,7 +289,7 @@ export default function RequestsPage() {
       ].map(column=><section key={column.title}><h2>{column.title}<span>{filtered.filter(req=>column.states.includes(req.status)).length}</span></h2>{filtered.filter(req=>column.states.includes(req.status)).map(req=><button className="request-board-card" key={req.id} onClick={()=>setActiveReq(req)}><span className="font-mono text-xs text-muted-silver">{req.request_number}</span><strong>{req.title}</strong><p>{locMap.get(req.location_id)?.name || req.location_id}</p><div><span>{req.status.replace(/_/g," ")}</span><span className={req.priority === "critical" ? "text-risk-critical" : req.priority === "high" ? "text-risk-high" : "text-muted-silver"}>{req.priority}</span></div></button>)}{!filtered.some(req=>column.states.includes(req.status))&&<p className="text-sm text-muted-silver py-6">No requests in this stage.</p>}</section>)}</div>}
       {/* Requests Table */}
       <GlassPanel className={view === "board" ? "hidden" : ""}>
-        <div className="table-wrapper" tabIndex={0} role="region" aria-label="Operational requests table">
+        <div className="table-wrapper table-sticky-container" tabIndex={0} role="region" aria-label="Operational requests table">
           <table role="table" className="responsive-ledger w-full text-sm text-left border-collapse">
             <thead>
               <tr className="border-b border-white/10 text-xs uppercase tracking-wider text-muted-silver">

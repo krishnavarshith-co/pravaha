@@ -3,14 +3,18 @@
 import React, { useEffect, useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import {
+  BookOpen,
+  ChevronDown,
   ChevronLeft,
   ChevronRight,
+  ChevronUp,
   Eye,
   EyeOff,
   Maximize2,
   Minimize2,
+  MonitorPlay,
   Presentation,
-  Sparkles,
+  Users,
   X,
 } from "lucide-react";
 import { useDemo } from "./DemoContext";
@@ -113,7 +117,7 @@ export const PRESENTATION_STAGES: PresentationStage[] = [
     suggestedAction:
       "Open REC-DEMO-001 (Worli 14.6 kg), attach a sample evidence photo, click Analyst Verification, and record partner receipt.",
     keyInnovation:
-      "Zero greenwashing: collected kilograms stay Pending until photographic proof and verified scale weight are approved.",
+      "Evidence-Gated Recovery Reporting: collected kilograms stay Pending until photographic proof and verified scale weight are approved.",
     expectedOutcome:
       "Verified recovery rises from 0 kg to 14.6 kg live in the ledger and propagates automatically into Analytics.",
   },
@@ -143,15 +147,27 @@ export function PresentationGuide() {
     setPresentationHidden,
     presentationStageIndex,
     setPresentationStageIndex,
+    audienceView,
+    setAudienceView,
   } = useDemo();
 
   const [isFullscreen, setIsFullscreen] = useState(false);
+  const [notesOpen, setNotesOpen] = useState(false);
 
   useEffect(() => {
     const syncFs = () => setIsFullscreen(Boolean(document.fullscreenElement));
     document.addEventListener("fullscreenchange", syncFs);
     return () => document.removeEventListener("fullscreenchange", syncFs);
   }, []);
+
+  // Automatically collapse guidance drawer when entering the Digital Twin
+  const [prevPathname, setPrevPathname] = useState(pathname);
+  if (pathname !== prevPathname) {
+    setPrevPathname(pathname);
+    if (pathname.startsWith("/digital-twin")) {
+      setNotesOpen(false);
+    }
+  }
 
   // Keep stage index synchronized when user navigates via sidebar during presentation
   useEffect(() => {
@@ -238,47 +254,128 @@ export function PresentationGuide() {
   return (
     <section
       aria-label="Guided Presentation Mode"
-      className="relative z-[500] mx-4 md:mx-6 mt-3 rounded-2xl p-4 presentation-guide-rail space-y-3"
+      className="relative z-[500] presentation-toolbar-v4 px-4 md:px-6"
       data-testid="presentation-guide-panel"
     >
-      {/* Top Strip: Stage Stepper Pills & Window Controls */}
-      <div className="flex flex-wrap items-center justify-between gap-3">
+      {/* Compact 56–68px Presenter Toolbar */}
+      <div className="min-h-[56px] py-1.5 flex flex-wrap lg:flex-nowrap items-center justify-between gap-2">
         <div className="flex items-center gap-2 min-w-0">
-          <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[#19463F] text-[#FAF9F6] font-mono text-[10px] font-semibold tracking-[0.14em] uppercase">
-            <Sparkles className="w-3 h-3" aria-hidden="true" />
-            GUIDED PRESENTATION
+          <span className="inline-flex items-center px-2 py-1 rounded-md bg-[#19463F] text-[#FAF9F6] font-mono text-[11px] font-semibold tracking-[0.04em] whitespace-nowrap shrink-0">
+            {stage.number} / 08
           </span>
-          <h2 className="font-editorial text-xl md:text-2xl font-normal text-[#182D29] truncate">
+          <h2 className="text-sm font-semibold text-[#182D29] truncate max-w-[180px] 2xl:max-w-[235px]">
             {stage.number} — {stage.title}
           </h2>
+          {audienceView && (
+            <span className="hidden sm:inline-flex items-center px-2 py-0.5 rounded-full bg-[#B5D3D2]/35 border border-[#B5D3D2] font-mono text-[10px] font-semibold text-[#19463F] shrink-0">
+              Audience
+            </span>
+          )}
         </div>
 
-        <div className="flex flex-wrap items-center gap-1.5">
+        {/* Compact inline stage pills 01..08 */}
+        <div
+          role="tablist"
+          aria-label="Presentation stages"
+          className="hidden xl:flex items-center gap-1"
+        >
+          {PRESENTATION_STAGES.map((st, idx) => {
+            const active = idx === presentationStageIndex;
+            return (
+              <button
+                key={st.number}
+                type="button"
+                role="tab"
+                aria-selected={active}
+                aria-label={`${st.number} ${st.title}`}
+                title={`${st.number} — ${st.title}`}
+                onClick={() => goToStage(idx)}
+                className={`h-7 min-w-[28px] px-2 rounded-md font-mono text-[11px] font-medium border cursor-pointer transition-colors ${
+                  active
+                    ? "bg-[#19463F] text-[#FAF9F6] border-[#19463F]"
+                    : "bg-[#FDFCF9] text-[#52645E] border-[#D9DFD7] hover:border-[#AE9470] hover:text-[#182D29]"
+                }`}
+                data-testid={`presentation-stage-tab-${st.number}`}
+              >
+                {st.number}
+              </button>
+            );
+          })}
+        </div>
+
+        <div className="flex flex-wrap lg:flex-nowrap items-center gap-1 shrink-0">
           <button
             type="button"
             disabled={presentationStageIndex === 0}
             onClick={() => goToStage(presentationStageIndex - 1)}
-            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-[#D5CFC4] bg-[#FAF9F6] hover:bg-[#F1EBE1] text-xs font-medium text-[#182D29] disabled:opacity-40 cursor-pointer"
+            className="inline-flex items-center gap-1 px-2 py-1 rounded-lg border border-[#D9DFD7] bg-[#FDFCF9] hover:bg-[#F2F1EB] text-xs font-medium text-[#182D29] disabled:opacity-40 cursor-pointer"
             data-testid="presentation-prev-btn"
           >
             <ChevronLeft className="w-3.5 h-3.5" aria-hidden="true" />
-            Previous
+            <span className="hidden sm:inline">Previous</span>
           </button>
           <button
             type="button"
             disabled={presentationStageIndex === PRESENTATION_STAGES.length - 1}
             onClick={() => goToStage(presentationStageIndex + 1)}
-            className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-[#19463F] hover:bg-[#182D29] text-xs font-medium text-[#FAF9F6] disabled:opacity-40 cursor-pointer"
+            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[#19463F] hover:bg-[#133832] text-xs font-medium text-[#FAF9F6] disabled:opacity-40 cursor-pointer"
             data-testid="presentation-next-btn"
           >
-            Next
+            <span>Next</span>
             <ChevronRight className="w-3.5 h-3.5" aria-hidden="true" />
           </button>
+
+          {/* Presenter View vs Audience View Switch */}
+          <button
+            type="button"
+            onClick={() => {
+              setAudienceView((v) => !v);
+              setNotesOpen(false);
+            }}
+            aria-pressed={audienceView}
+            className={`inline-flex items-center gap-1 px-2 py-1 rounded-lg border text-xs font-medium cursor-pointer transition-colors ${
+              audienceView
+                ? "bg-[#19463F]/10 border-[#19463F] text-[#19463F]"
+                : "bg-[#FDFCF9] border-[#D9DFD7] text-[#52645E] hover:text-[#182D29]"
+            }`}
+            data-testid="presentation-view-mode-btn"
+            title={audienceView ? "Switch to Presenter View" : "Switch to Audience View (clean stage bar)"}
+          >
+            {audienceView ? (
+              <Users className="w-3.5 h-3.5" aria-hidden="true" />
+            ) : (
+              <MonitorPlay className="w-3.5 h-3.5" aria-hidden="true" />
+            )}
+            <span className="hidden md:inline">{audienceView ? "Audience" : "Presenter"}</span>
+          </button>
+
+          {!audienceView && (
+            <button
+              type="button"
+              onClick={() => setNotesOpen((o) => !o)}
+              aria-expanded={notesOpen}
+              className={`inline-flex items-center gap-1 px-2 py-1 rounded-lg border text-xs font-medium cursor-pointer transition-colors ${
+                notesOpen
+                  ? "bg-[#F2F1EB] border-[#AE9470] text-[#182D29]"
+                  : "bg-[#FDFCF9] border-[#D9DFD7] text-[#52645E] hover:text-[#182D29]"
+              }`}
+              data-testid="presentation-notes-btn"
+            >
+              <BookOpen className="w-3.5 h-3.5" aria-hidden="true" />
+              <span className="hidden lg:inline">Notes</span>
+              {notesOpen ? (
+                <ChevronUp className="w-3 h-3" aria-hidden="true" />
+              ) : (
+                <ChevronDown className="w-3 h-3" aria-hidden="true" />
+              )}
+            </button>
+          )}
+
           <button
             type="button"
             onClick={toggleFullscreen}
             aria-label={isFullscreen ? "Exit fullscreen presentation" : "Enter fullscreen presentation"}
-            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-[#D5CFC4] bg-[#FAF9F6] hover:bg-[#F1EBE1] text-xs font-medium text-[#182D29] cursor-pointer"
+            className="inline-flex items-center gap-1 px-2 py-1 rounded-lg border border-[#D9DFD7] bg-[#FDFCF9] hover:bg-[#F2F1EB] text-xs font-medium text-[#182D29] cursor-pointer"
             data-testid="presentation-fullscreen-btn"
           >
             {isFullscreen ? (
@@ -286,49 +383,51 @@ export function PresentationGuide() {
             ) : (
               <Maximize2 className="w-3.5 h-3.5" aria-hidden="true" />
             )}
-            <span className="hidden sm:inline">{isFullscreen ? "Exit Fullscreen" : "Fullscreen"}</span>
+            <span className="hidden 2xl:inline">{isFullscreen ? "Exit" : "Fullscreen"}</span>
           </button>
+
           <button
             type="button"
             onClick={() => setPresentationHidden(true)}
-            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-[#D5CFC4] bg-[#FAF9F6] hover:bg-[#F1EBE1] text-xs font-medium text-[#495D58] cursor-pointer"
+            aria-label="Hide Guide"
+            title="Hide Presentation Guide"
+            className="inline-flex items-center gap-1 px-2 py-1 rounded-lg border border-[#D9DFD7] bg-[#FDFCF9] hover:bg-[#F2F1EB] text-xs font-medium text-[#52645E] cursor-pointer"
             data-testid="hide-presentation-guide-btn"
           >
             <EyeOff className="w-3.5 h-3.5" aria-hidden="true" />
-            Hide Guide
+            <span className="hidden 2xl:inline">Hide Guide</span>
           </button>
           <button
             type="button"
             onClick={() => setPresentationOpen(false)}
             aria-label="Close Presentation Mode"
-            className="p-1.5 rounded-lg text-[#65756F] hover:text-[#182D29] hover:bg-[#F1EBE1] cursor-pointer"
+            className="p-1.5 rounded-lg text-[#52645E] hover:text-[#182D29] hover:bg-[#F2F1EB] cursor-pointer"
           >
             <X className="w-4 h-4" />
           </button>
         </div>
       </div>
 
-      {/* Stage Stepper */}
+      {/* Responsive Stage Selector Strip on < xl screens */}
       <div
         role="tablist"
-        aria-label="Presentation stages"
-        className="flex items-center gap-1.5 overflow-x-auto pb-0.5"
+        aria-label="Presentation stages compact"
+        className="flex xl:hidden items-center gap-1 overflow-x-auto pb-2"
       >
         {PRESENTATION_STAGES.map((st, idx) => {
           const active = idx === presentationStageIndex;
           return (
             <button
-              key={st.number}
+              key={`mobile-${st.number}`}
               type="button"
               role="tab"
               aria-selected={active}
               onClick={() => goToStage(idx)}
-              className={`shrink-0 px-2.5 py-1 rounded-lg font-mono text-[11px] border cursor-pointer transition-colors ${
+              className={`shrink-0 px-2 py-1 rounded-md font-mono text-[11px] border cursor-pointer ${
                 active
                   ? "bg-[#19463F] text-[#FAF9F6] border-[#19463F]"
-                  : "bg-[#FAF9F6]/85 text-[#495D58] border-[#D8D2C5] hover:border-[#AE9470] hover:text-[#182D29]"
+                  : "bg-[#FDFCF9] text-[#52645E] border-[#D9DFD7]"
               }`}
-              data-testid={`presentation-stage-tab-${st.number}`}
             >
               {st.number} {st.title}
             </button>
@@ -336,33 +435,38 @@ export function PresentationGuide() {
         })}
       </div>
 
-      {/* 4 Structured Presenter Notes Cards — compact non-obstructive layout */}
-      <div className="grid sm:grid-cols-2 xl:grid-cols-4 gap-2.5 text-xs">
-        <div className="p-2.5 rounded-xl bg-[#FAF9F6]/90 border border-[#D8D2C5]">
-          <p className="font-mono text-[10px] uppercase tracking-[0.12em] text-[#826B48] mb-0.5">
-            Presenter Narrative
-          </p>
-          <p className="text-[#182D29] leading-snug">{stage.explanation}</p>
+      {/* Expandable Presenter Notes Popover Drawer (hidden in Audience View & auto-collapsed on Digital Twin) */}
+      {!audienceView && notesOpen && (
+        <div
+          className="presentation-notes-drawer -mx-4 md:-mx-6 px-4 md:px-6 py-3.5 grid sm:grid-cols-2 xl:grid-cols-4 gap-3 text-xs"
+          data-testid="presentation-notes-drawer"
+        >
+          <div className="p-3 rounded-xl bg-[#FAF9F6] border border-[#D9DFD7]">
+            <p className="font-mono text-[11px] font-semibold text-[#7E6542] mb-1">
+              Presenter Narrative
+            </p>
+            <p className="text-[#182D29] leading-relaxed">{stage.explanation}</p>
+          </div>
+          <div className="p-3 rounded-xl bg-[#FAF9F6] border border-[#D9DFD7]">
+            <p className="font-mono text-[11px] font-semibold text-[#19463F] mb-1">
+              Suggested Live Action
+            </p>
+            <p className="text-[#52645E] leading-relaxed">{stage.suggestedAction}</p>
+          </div>
+          <div className="p-3 rounded-xl bg-[#FAF9F6] border border-[#D9DFD7]">
+            <p className="font-mono text-[11px] font-semibold text-[#7E6542] mb-1">
+              Key Innovation
+            </p>
+            <p className="text-[#52645E] leading-relaxed">{stage.keyInnovation}</p>
+          </div>
+          <div className="p-3 rounded-xl bg-[#FAF9F6] border border-[#D9DFD7]">
+            <p className="font-mono text-[11px] font-semibold text-[#19463F] mb-1">
+              Expected Outcome
+            </p>
+            <p className="text-[#52645E] leading-relaxed">{stage.expectedOutcome}</p>
+          </div>
         </div>
-        <div className="p-2.5 rounded-xl bg-[#FAF9F6]/90 border border-[#D8D2C5]">
-          <p className="font-mono text-[10px] uppercase tracking-[0.12em] text-[#19463F] mb-0.5">
-            Suggested Live Action
-          </p>
-          <p className="text-[#495D58] leading-snug">{stage.suggestedAction}</p>
-        </div>
-        <div className="p-2.5 rounded-xl bg-[#FAF9F6]/90 border border-[#D8D2C5]">
-          <p className="font-mono text-[10px] uppercase tracking-[0.12em] text-[#826B48] mb-0.5">
-            Key Innovation
-          </p>
-          <p className="text-[#495D58] leading-snug">{stage.keyInnovation}</p>
-        </div>
-        <div className="p-2.5 rounded-xl bg-[#FAF9F6]/90 border border-[#D8D2C5]">
-          <p className="font-mono text-[10px] uppercase tracking-[0.12em] text-[#19463F] mb-0.5">
-            Expected Outcome
-          </p>
-          <p className="text-[#495D58] leading-snug">{stage.expectedOutcome}</p>
-        </div>
-      </div>
+      )}
     </section>
   );
 }

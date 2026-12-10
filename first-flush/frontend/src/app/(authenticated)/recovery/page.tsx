@@ -202,38 +202,59 @@ export default function RecoveryPage() {
         </button>
       </div>
 
-      {/* Recovery Summary Metrics */}
+      {/* Recovery Summary Metrics & 3-Stage Custody Pipeline */}
       {(() => {
         const totalCollectedKg = records.reduce((sum, r) => sum + (r.measured_weight_kg || 0), 0);
-        const verifiedKg = records
-          .filter((r) => r.verification_status === "verified" && r.weight_is_verified)
-          .reduce((sum, r) => sum + (r.measured_weight_kg || 0), 0);
-        const partnerCount = records.filter((r) => r.partner_accepted).length;
+        const verifiedRecords = records.filter((r) => r.verification_status === "verified" && r.weight_is_verified);
+        const verifiedKg = verifiedRecords.reduce((sum, r) => sum + (r.measured_weight_kg || 0), 0);
+        const partnerRecords = records.filter((r) => r.partner_accepted);
+        const partnerKg = partnerRecords.reduce((sum, r) => sum + (r.measured_weight_kg || 0), 0);
         return (
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-            <GlassMetricCard
-              title={isDemoSession ? "Sample Collected Weight" : "Measured Collected Weight"}
-              value={formatWeight(totalCollectedKg)}
-              subtitle={`${records.length} logged batch(es) · Pending proof stays unverified`}
-              provenance={isDemoSession ? "simulated" : "observed"}
-            />
-            <GlassMetricCard
-              title={isDemoSession ? "Sample Verified Recovery" : "Verified Recovery"}
-              value={formatWeight(verifiedKg)}
-              subtitle={
-                isDemoSession
-                  ? "Simulated recovery — not counted as real environmental impact"
-                  : "Requires photo proof + positive weight + Analyst approval"
-              }
-              provenance={isDemoSession ? "simulated" : "persisted"}
-            />
-            <GlassMetricCard
-              title="Partner Handoff Accepted"
-              value={`${partnerCount} / ${records.length}`}
-              subtitle="Requires verified batch + partner receipt reference"
-              provenance={isDemoSession ? "simulated" : "persisted"}
-            />
-          </div>
+          <>
+            <GlassPanel className="py-3 px-4 flex flex-wrap items-center justify-between gap-3 text-xs bg-[#F2F1EB]/70" data-testid="recovery-custody-pipeline">
+              <div className="flex flex-wrap items-center gap-2 font-mono">
+                <span className="px-2.5 py-1 rounded-md bg-[#FDFCF9] border border-[#D9DFD7] text-[#182D29]">
+                  1. Collected: <strong>{records.length}</strong> batch ({formatWeight(totalCollectedKg)})
+                </span>
+                <span className="text-[#52645E]">→</span>
+                <span className="px-2.5 py-1 rounded-md bg-[#FDFCF9] border border-[#B8CBC3] text-[#19463F]">
+                  2. Verified: <strong>{verifiedRecords.length}</strong> batch ({formatWeight(verifiedKg)})
+                </span>
+                <span className="text-[#52645E]">→</span>
+                <span className="px-2.5 py-1 rounded-md bg-[#FDFCF9] border border-[#19463F]/30 text-[#19463F]">
+                  3. Partner Accepted: <strong>{partnerRecords.length}</strong> batch ({formatWeight(partnerKg)})
+                </span>
+              </div>
+              <span className="text-[#52645E]">
+                Unverified kilograms are strictly isolated from verified totals
+              </span>
+            </GlassPanel>
+
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+              <GlassMetricCard
+                title={isDemoSession ? "Sample Collected Weight" : "Measured Collected Weight"}
+                value={formatWeight(totalCollectedKg)}
+                subtitle={`${records.length} logged batch(es) · Pending proof stays unverified`}
+                provenance={isDemoSession ? "simulated" : "observed"}
+              />
+              <GlassMetricCard
+                title={isDemoSession ? "Sample Verified Recovery" : "Verified Recovery"}
+                value={formatWeight(verifiedKg)}
+                subtitle={
+                  isDemoSession
+                    ? "Simulated recovery — not counted as real environmental impact"
+                    : "Requires photo proof + positive weight + Analyst approval"
+                }
+                provenance={isDemoSession ? "simulated" : "persisted"}
+              />
+              <GlassMetricCard
+                title="Partner Handoff Accepted"
+                value={`${partnerRecords.length} / ${records.length}`}
+                subtitle="Requires verified batch + partner receipt reference"
+                provenance={isDemoSession ? "simulated" : "persisted"}
+              />
+            </div>
+          </>
         );
       })()}
 
@@ -399,7 +420,9 @@ export default function RecoveryPage() {
               <div><dt>Recovery partner / destination</dt><dd>{selectedRec.transfer_destination || "Not recorded"}</dd></div>
               <div><dt>Handoff receipt</dt><dd>{selectedRec.receipt_reference || "Awaiting evidence"}</dd></div>
             </dl>
-            <p className="text-xs text-muted-silver">The QR code identifies this record. Verification requires supporting evidence; a QR code alone does not establish physical recovery.</p>
+            <p className="text-xs text-muted-silver">
+              This structured QR encodes local signed recovery passport metadata (`{selectedRec.recovery_number}`) for workflow inspection — it does not connect to an external public verification registry.
+            </p>
             <div className="flex flex-col sm:flex-row gap-4 items-center p-4 rounded-xl bg-obsidian/60 border border-white/10">
               {qrDataUrl && (
                 <Image

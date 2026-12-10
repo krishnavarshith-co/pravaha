@@ -38,6 +38,8 @@ interface DemoContextValue {
   setPresentationHidden: React.Dispatch<React.SetStateAction<boolean>>;
   presentationStageIndex: number;
   setPresentationStageIndex: React.Dispatch<React.SetStateAction<number>>;
+  audienceView: boolean;
+  setAudienceView: React.Dispatch<React.SetStateAction<boolean>>;
 }
 
 const DemoContext = createContext<DemoContextValue | undefined>(undefined);
@@ -67,6 +69,7 @@ export function DemoProvider({ children }: { children: React.ReactNode }) {
   );
   const [presentationHidden, setPresentationHidden] = useState(false);
   const [presentationStageIndex, setPresentationStageIndex] = useState(0);
+  const [audienceView, setAudienceView] = useState(false);
 
   const setPresentationOpen: React.Dispatch<React.SetStateAction<boolean>> = useCallback(
     (next) => {
@@ -241,6 +244,8 @@ export function DemoProvider({ children }: { children: React.ReactNode }) {
       setPresentationHidden,
       presentationStageIndex,
       setPresentationStageIndex,
+      audienceView,
+      setAudienceView,
     }),
     [
       isDemoSession,
@@ -258,6 +263,7 @@ export function DemoProvider({ children }: { children: React.ReactNode }) {
       setPresentationOpen,
       presentationHidden,
       presentationStageIndex,
+      audienceView,
     ]
   );
 

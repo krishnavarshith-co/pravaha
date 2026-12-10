@@ -202,7 +202,8 @@ export default function UnexpectedRainfallPage() {
             During unexpected or active rainfall, the platform automatically suppresses active in-drain
             cleaning recommendations, updates Digital Twin weather hydrology, flags affected requests,
             and requires explicit supervisor safety clearance before reopening drain work. Timer expiration
-            alone never authorizes drain entry.
+            alone never authorizes drain entry. Operational Safety Lockout state derives directly from
+            persisted backend checks — scenario buttons cannot bypass unresolved safety holds.
           </p>
         </div>
       </GlassPanel>

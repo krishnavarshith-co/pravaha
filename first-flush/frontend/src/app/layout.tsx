@@ -3,6 +3,7 @@ import localFont from "next/font/local";
 import "./globals.css";
 import "./signature.css";
 import "./reference-match.css";
+import "./command-v4.css";
 import { UIPreferences } from "@/lib/ui-preferences";
 import { AuthProvider } from "@/lib/auth-context";
 import { Toaster } from "react-hot-toast";

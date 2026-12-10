@@ -2,7 +2,7 @@
 
 import { EvidenceUpload, EvidenceComparison } from "@/components/ui/EvidenceUpload";
 import { DataUnavailable } from "@/components/ui/DataUnavailable";
-import React, { Suspense, useCallback, useEffect, useState } from "react";
+import React, { Suspense, useCallback, useEffect, useMemo, useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
@@ -13,6 +13,7 @@ import {
   Eye,
   Plus,
   Save,
+  Search,
   Sparkles,
   X,
 } from "lucide-react";
@@ -68,6 +69,10 @@ function DailyMonitoringContent() {
   const [aiRunning, setAiRunning] = useState(false);
   const [reviewNotes, setReviewNotes] = useState("");
   const [reviewCount, setReviewCount] = useState("");
+  const [searchObs, setSearchObs] = useState("");
+  const [stationFilter, setStationFilter] = useState("all");
+  const [statusFilter, setStatusFilter] = useState("all");
+  const [dateFilter, setDateFilter] = useState<"all" | "24h" | "7d">("all");
 
   const [form, setForm] = useState({
     location_id: "",
@@ -262,10 +267,37 @@ function DailyMonitoringContent() {
     }
   };
 
+  const locMap = useMemo(() => new Map(locations.map((l) => [l.id, l])), [locations]);
+
+  const filteredObservations = useMemo(() => {
+    const q = searchObs.trim().toLowerCase();
+    const referenceMs = observations.reduce((latest, o) => {
+      const t = new Date(o.observation_date).getTime();
+      return Number.isFinite(t) && t > latest ? t : latest;
+    }, 0);
+
+    return observations.filter((obs) => {
+      const loc = locMap.get(obs.location_id);
+      if (stationFilter !== "all" && obs.location_id !== stationFilter) return false;
+      if (statusFilter !== "all" && obs.status !== statusFilter) return false;
+      if (dateFilter !== "all" && referenceMs > 0) {
+        const obsMs = new Date(obs.observation_date).getTime();
+        const maxAge = dateFilter === "24h" ? 24 * 3600 * 1000 : 7 * 24 * 3600 * 1000;
+        if (referenceMs - obsMs > maxAge) return false;
+      }
+      if (!q) return true;
+      return (
+        (loc?.name || "").toLowerCase().includes(q) ||
+        (loc?.location_id || "").toLowerCase().includes(q) ||
+        (obs.notes || "").toLowerCase().includes(q) ||
+        (obs.drainage_condition || "").toLowerCase().includes(q) ||
+        (obs.plastic_accumulation || "").toLowerCase().includes(q)
+      );
+    });
+  }, [observations, locMap, stationFilter, statusFilter, dateFilter, searchObs]);
+
   if (loading) return <PageSkeleton />;
   if (loadError) return <DataUnavailable message={loadError}/>;
-
-  const locMap = new Map(locations.map((l) => [l.id, l]));
 
   return (
     <div className="p-4 md:p-6 lg:p-8 max-w-7xl mx-auto space-y-6">
@@ -583,25 +615,90 @@ function DailyMonitoringContent() {
       </GlassPanel>
 
       {/* Observations Table */}
-      <GlassPanel>
-        <h2 className="text-lg font-semibold text-soft-ivory mb-4">Persisted Inspection Ledger</h2>
-        {station && <div className="flex flex-wrap justify-between gap-3 mb-4 text-sm"><p>Records for <strong className="font-mono text-sea-glass">{station}</strong></p><Link href="/daily-monitoring" className="text-sea-glass underline">Show all stations</Link></div>}
-        <div className="table-wrapper" tabIndex={0} role="region" aria-label="Inspection records">
+      <GlassPanel className="space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h2 className="text-lg font-semibold text-soft-ivory">Persisted Inspection Ledger</h2>
+            <p className="text-xs text-muted-silver">
+              Showing {filteredObservations.length} of {observations.length} session inspection record(s)
+            </p>
+          </div>
+          {station && (
+            <div className="flex flex-wrap items-center gap-2 text-xs">
+              <p>Records for <strong className="font-mono text-sea-glass">{station}</strong></p>
+              <Link href="/daily-monitoring" className="text-[#19463F] underline">Show all stations</Link>
+            </div>
+          )}
+        </div>
+
+        {/* Ledger Filter Bar */}
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
+          <label className="relative flex items-center">
+            <Search className="w-3.5 h-3.5 text-muted-silver absolute left-3 pointer-events-none" aria-hidden="true" />
+            <input
+              type="search"
+              value={searchObs}
+              onChange={(e) => setSearchObs(e.target.value)}
+              placeholder="Search site, condition, notes…"
+              aria-label="Search inspections"
+              data-testid="daily-search-input"
+              className="glass-input w-full pl-9 pr-3 py-2 text-xs"
+            />
+          </label>
+          <select
+            aria-label="Filter by station"
+            value={stationFilter}
+            onChange={(e) => setStationFilter(e.target.value)}
+            data-testid="daily-station-filter"
+            className="glass-input px-3 py-2 text-xs"
+          >
+            <option value="all">All Monitored Stations</option>
+            {locations.map((loc) => (
+              <option key={loc.id} value={loc.id}>
+                {loc.location_id} ({loc.location_id.replace("MUM-", "")})
+              </option>
+            ))}
+          </select>
+          <select
+            aria-label="Filter by inspection status"
+            value={statusFilter}
+            onChange={(e) => setStatusFilter(e.target.value)}
+            data-testid="daily-status-filter"
+            className="glass-input px-3 py-2 text-xs"
+          >
+            <option value="all">All Statuses</option>
+            <option value="submitted">Submitted Only</option>
+            <option value="draft">Drafts Only</option>
+          </select>
+          <select
+            aria-label="Filter by date range"
+            value={dateFilter}
+            onChange={(e) => setDateFilter(e.target.value as "all" | "24h" | "7d")}
+            data-testid="daily-date-filter"
+            className="glass-input px-3 py-2 text-xs"
+          >
+            <option value="all">All Dates</option>
+            <option value="24h">Latest 24 Hours</option>
+            <option value="7d">Latest 7 Days</option>
+          </select>
+        </div>
+
+        <div className="table-wrapper table-sticky-container" tabIndex={0} role="region" aria-label="Inspection records">
           <table role="table" className="responsive-ledger w-full text-sm text-left border-collapse">
             <thead>
               <tr className="border-b border-white/10 text-xs uppercase tracking-wider text-muted-silver">
-                <th className="py-3 pr-4">Date</th>
+                <th className="py-3 px-2 pr-4">Date</th>
                 <th className="py-3 pr-4">Station</th>
                 <th className="py-3 pr-4">Condition</th>
                 <th className="py-3 pr-4">Accumulation</th>
                 <th className="py-3 pr-4">Measured Weight</th>
                 <th className="py-3 pr-4">Photos / AI</th>
                 <th className="py-3 pr-4">Status</th>
-                <th className="py-3 text-right">Actions</th>
+                <th className="py-3 pr-2 text-right">Actions</th>
               </tr>
             </thead>
             <tbody>
-              {observations.map((obs) => {
+              {filteredObservations.map((obs) => {
                 const loc = locMap.get(obs.location_id);
                 return (
                   <tr key={obs.id} className="border-b border-white/5 hover:bg-white/[0.02]">
@@ -627,21 +724,33 @@ function DailyMonitoringContent() {
                     </td>
                     <td data-label="Photos / AI" className="py-3.5 pr-4 text-xs">
                       {obs.before_photo_url || obs.after_photo_url ? (
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setInspectObs(obs);
-                            setReviewNotes(obs.ai_operator_corrections?.manual_review_notes || "");
-                            setReviewCount(
-                              obs.ai_operator_corrections?.corrected_count_estimate
-                                ? String(obs.ai_operator_corrections.corrected_count_estimate)
-                                : ""
-                            );
-                          }}
-                          className="inline-flex items-center gap-1 text-sea-glass hover:underline cursor-pointer"
-                        >
-                          <Camera className="w-3.5 h-3.5" /> Inspect Photos
-                        </button>
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setInspectObs(obs);
+                              setReviewNotes(obs.ai_operator_corrections?.manual_review_notes || "");
+                              setReviewCount(
+                                obs.ai_operator_corrections?.corrected_count_estimate
+                                  ? String(obs.ai_operator_corrections.corrected_count_estimate)
+                                  : ""
+                              );
+                            }}
+                            className="inline-flex items-center gap-1 text-[#19463F] font-medium hover:underline cursor-pointer"
+                          >
+                            <Camera className="w-3.5 h-3.5" /> Inspect Photos
+                          </button>
+                          <span className="inline-flex items-center gap-1 font-mono text-[10px] px-1.5 py-0.5 rounded bg-[#F2F1EB] border border-[#D9DFD7] text-[#52645E]">
+                            {obs.before_photo_url ? "Before" : ""}
+                            {obs.before_photo_url && obs.after_photo_url ? " · " : ""}
+                            {obs.after_photo_url ? "After" : ""}
+                          </span>
+                          {obs.ai_analysis && (
+                            <span className="inline-flex items-center px-1.5 py-0.5 rounded bg-[#19463F]/10 text-[#19463F] font-mono text-[10px]">
+                              AI Screened
+                            </span>
+                          )}
+                        </div>
                       ) : (
                         <span className="text-muted-silver/50">No photo</span>
                       )}
@@ -746,13 +855,46 @@ function DailyMonitoringContent() {
                 </div>
 
                 {inspectObs.ai_analysis ? (
-                  <div className="text-xs text-muted-silver space-y-1">
-                    <p className="text-emerald-aqua">
-                      Model: {inspectObs.ai_model_version} · {formatDateTime(inspectObs.ai_inference_timestamp)}
+                  <div className="text-xs text-muted-silver space-y-2.5">
+                    <div className="flex flex-wrap items-center justify-between gap-2 text-[#19463F] font-medium">
+                      <span>Model: {inspectObs.ai_model_version || "Gemini Vision"}</span>
+                      <span className="font-mono text-[11px] text-[#52645E]">
+                        {formatDateTime(inspectObs.ai_inference_timestamp)}
+                      </span>
+                    </div>
+                    <div className="grid sm:grid-cols-2 gap-2">
+                      {Object.entries(inspectObs.ai_analysis)
+                        .filter(([, val]) => typeof val === "string" || typeof val === "number" || typeof val === "boolean")
+                        .slice(0, 6)
+                        .map(([key, val]) => (
+                          <div key={key} className="p-2.5 rounded-lg bg-[#FAF9F6] border border-[#D9DFD7]">
+                            <span className="block font-mono text-[10px] uppercase text-[#52645E]">
+                              {key.replace(/_/g, " ")}
+                            </span>
+                            <strong className="text-[#182D29] text-xs break-words">{String(val)}</strong>
+                          </div>
+                        ))}
+                    </div>
+                    {Array.isArray((inspectObs.ai_analysis as Record<string, unknown>).detected_categories) && (
+                      <div className="flex flex-wrap gap-1.5">
+                        {((inspectObs.ai_analysis as Record<string, unknown>).detected_categories as string[]).map((cat) => (
+                          <span key={cat} className="px-2 py-0.5 rounded-full bg-[#19463F]/10 border border-[#19463F]/20 text-[11px] font-medium text-[#19463F]">
+                            {cat}
+                          </span>
+                        ))}
+                      </div>
+                    )}
+                    <p className="text-[11px] text-[#52645E] italic">
+                      AI estimates assist operator review and never auto-set scale-measured weight.
                     </p>
-                    <pre className="whitespace-pre-wrap font-mono text-[11px] bg-obsidian/80 p-2 rounded-lg">
-                      {JSON.stringify(inspectObs.ai_analysis, null, 2)}
-                    </pre>
+                    <details className="pt-1">
+                      <summary className="cursor-pointer font-mono text-[11px] text-[#52645E] hover:text-[#182D29]">
+                        View raw AI output (JSON)
+                      </summary>
+                      <pre className="mt-2 whitespace-pre-wrap font-mono text-[11px] bg-[#F2F1EB] border border-[#D9DFD7] p-2.5 rounded-lg overflow-x-auto">
+                        {JSON.stringify(inspectObs.ai_analysis, null, 2)}
+                      </pre>
+                    </details>
                   </div>
                 ) : (
                   <p className="text-xs text-champagne flex items-center gap-1.5">

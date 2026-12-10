@@ -55,7 +55,7 @@ import {
   type SavedAtlasView,
 } from "@/components/atlas/atlas-model";
 import { useAtlasTelemetry } from "@/components/atlas/useAtlasTelemetry";
-import AtlasTopology from "@/components/atlas/AtlasTopology";
+import AtlasTopology, { type TopologyCommand } from "@/components/atlas/AtlasTopology";
 import AtlasLayersPanel from "@/components/atlas/AtlasLayersPanel";
 import AtlasStationInspector from "@/components/atlas/AtlasStationInspector";
 import AtlasTimelineBar from "@/components/atlas/AtlasTimelineBar";
@@ -157,6 +157,12 @@ export default function DigitalTwinPage() {
 
   // Camera, saved bookmarks & measurement state
   const [command, setCommand] = useState<CameraCommand>({ action: "fit", nonce: 0 });
+  const [topoCommand, setTopoCommand] = useState<TopologyCommand>({ action: "fit", nonce: 0 });
+  const commandTopology = useCallback(
+    (action: TopologyCommand["action"]) =>
+      setTopoCommand((c) => ({ action, nonce: c.nonce + 1 })),
+    [],
+  );
   const latestCameraRef = useRef<CameraSnapshot>({
     center: [72.842, 19.048],
     zoom: 12.1,
@@ -507,7 +513,7 @@ export default function DigitalTwinPage() {
       <header className="atlas-header">
         <div>
           <p className="atlas-kicker">
-            COASTAL INTELLIGENCE ATLAS V3 · MUMBAI CATCHMENT
+            COASTAL INTELLIGENCE ATLAS V4 · MUMBAI CATCHMENT
           </p>
           <h1>Catchment Digital Twin</h1>
           <p className="atlas-subtitle">
@@ -580,50 +586,50 @@ export default function DigitalTwinPage() {
         </div>
 
         <div className="atlas-camera">
-          <button onClick={() => commandCamera("fit")}>
-            <LocateFixed size={15} />
-            <span>Fit all</span>
-          </button>
-          <button onClick={() => commandCamera("coastal")}>
-            <span>Mumbai Context</span>
-          </button>
-          <button onClick={() => commandCamera("reset")} aria-label="Reset camera">
-            <RotateCcw size={15} />
-            <span>Reset</span>
-          </button>
-          <button onClick={() => commandCamera("selected")} disabled={!selected}>
-            <span>Focus selected</span>
-          </button>
-          <button
-            onClick={() => {
-              const l = locations.find((x) => x.node_type === "junction");
-              if (l) setSelectedId(l.id);
-              commandCamera("junction");
-            }}
-          >
-            Junction
-          </button>
-          <button
-            onClick={() => {
-              const l = locations.find((x) => x.is_outfall);
-              if (l) setSelectedId(l.id);
-              commandCamera("outfall");
-            }}
-          >
-            Outfall
-          </button>
-          <button
-            onClick={() => commandCamera("north")}
-            title="Reset bearing & pitch to north-up"
-          >
-            <Compass
-              size={15}
-              style={{ transform: `rotate(${-cameraBearing}deg)` }}
-            />
-            <span>{view === "map" ? "Orientation" : "Reset angle"}</span>
-          </button>
           {view === "map" && (
             <>
+              <button onClick={() => commandCamera("fit")}>
+                <LocateFixed size={14} />
+                <span>Fit all</span>
+              </button>
+              <button onClick={() => commandCamera("coastal")}>
+                <span>Mumbai Context</span>
+              </button>
+              <button onClick={() => commandCamera("reset")} aria-label="Reset camera">
+                <RotateCcw size={14} />
+                <span>Reset</span>
+              </button>
+              <button onClick={() => commandCamera("selected")} disabled={!selected}>
+                <span>Focus selected</span>
+              </button>
+              <button
+                onClick={() => {
+                  const l = locations.find((x) => x.node_type === "junction");
+                  if (l) setSelectedId(l.id);
+                  commandCamera("junction");
+                }}
+              >
+                Junction
+              </button>
+              <button
+                onClick={() => {
+                  const l = locations.find((x) => x.is_outfall);
+                  if (l) setSelectedId(l.id);
+                  commandCamera("outfall");
+                }}
+              >
+                Outfall
+              </button>
+              <button
+                onClick={() => commandCamera("north")}
+                title="Reset bearing & pitch to north-up"
+              >
+                <Compass
+                  size={14}
+                  style={{ transform: `rotate(${-cameraBearing}deg)` }}
+                />
+                <span>Orientation</span>
+              </button>
               <button
                 onClick={() => commandCamera("pitch_toggle")}
                 title="Toggle perspective pitch tilt"
@@ -631,10 +637,10 @@ export default function DigitalTwinPage() {
                 <span>2D / 3D Tilt</span>
               </button>
               <button aria-label="Zoom in" onClick={() => commandCamera("in")}>
-                <Plus size={16} />
+                <Plus size={15} />
               </button>
               <button aria-label="Zoom out" onClick={() => commandCamera("out")}>
-                <Minus size={16} />
+                <Minus size={15} />
               </button>
               <button
                 aria-pressed={measureMode}
@@ -653,6 +659,86 @@ export default function DigitalTwinPage() {
               >
                 <Bookmark size={14} />
                 <span>Save view</span>
+              </button>
+            </>
+          )}
+
+          {view === "3d" && (
+            <>
+              <button onClick={() => commandCamera("reset")} aria-label="Reset camera">
+                <RotateCcw size={14} />
+                <span>Reset</span>
+              </button>
+              <button onClick={() => commandCamera("selected")} disabled={!selected}>
+                <span>Focus selected</span>
+              </button>
+              <button
+                onClick={() => {
+                  const l = locations.find((x) => x.node_type === "junction");
+                  if (l) setSelectedId(l.id);
+                  commandCamera("junction");
+                }}
+              >
+                Junction
+              </button>
+              <button
+                onClick={() => {
+                  const l = locations.find((x) => x.is_outfall);
+                  if (l) setSelectedId(l.id);
+                  commandCamera("outfall");
+                }}
+              >
+                Outfall
+              </button>
+              <button
+                onClick={() => commandCamera("north")}
+                title="Reset 3D camera orbit angle"
+              >
+                <Compass size={14} />
+                <span>Reset angle</span>
+              </button>
+              <button
+                aria-pressed={!layers.risk.visible}
+                onClick={() =>
+                  setLayers((prev) => ({
+                    ...prev,
+                    risk: { ...prev.risk, visible: !prev.risk.visible },
+                  }))
+                }
+              >
+                <span>{layers.risk.visible ? "Risk Intelligence" : "Environmental View"}</span>
+              </button>
+            </>
+          )}
+
+          {view === "topology" && (
+            <>
+              <button onClick={() => commandTopology("fit")}>
+                <LocateFixed size={14} />
+                <span>Fit network</span>
+              </button>
+              <button aria-label="Zoom in topology" onClick={() => commandTopology("in")}>
+                <Plus size={15} />
+              </button>
+              <button aria-label="Zoom out topology" onClick={() => commandTopology("out")}>
+                <Minus size={15} />
+              </button>
+              <button
+                aria-pressed={traceUpstream}
+                onClick={() => setTraceUpstream((v) => !v)}
+              >
+                <span>Upstream trace</span>
+              </button>
+              <button
+                aria-pressed={layers.risk.visible}
+                onClick={() =>
+                  setLayers((prev) => ({
+                    ...prev,
+                    risk: { ...prev.risk, visible: !prev.risk.visible },
+                  }))
+                }
+              >
+                <span>Risk labels</span>
               </button>
             </>
           )}
@@ -765,6 +851,8 @@ export default function DigitalTwinPage() {
       >
         {controls && (
           <AtlasLayersPanel
+            activeView={view}
+            onTopologyFit={() => commandTopology("fit")}
             onClose={() => setControls(false)}
             styleId={styleId}
             onSelectStyle={handleStyleSelect}
@@ -891,6 +979,7 @@ export default function DigitalTwinPage() {
                   showRisk={layers.risk.visible}
                   labels={layers.stations.visible}
                   network={layers.network.visible}
+                  command={topoCommand}
                 />
               </div>
 

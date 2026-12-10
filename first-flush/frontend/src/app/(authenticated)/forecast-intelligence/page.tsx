@@ -10,6 +10,7 @@ import {
   Bar,
   BarChart,
   CartesianGrid,
+  ReferenceLine,
   ResponsiveContainer,
   Tooltip,
   XAxis,
@@ -83,12 +84,23 @@ export default function ForecastIntelligencePage() {
     () =>
       forecast.slice(0, 32).map((pt) => ({
         time: formatTime(pt.forecast_time),
+        fullTime: formatDateTime(pt.forecast_time),
         observedMm: pt.data_kind === "observed" ? pt.precipitation_mm : null,
         forecastMm: pt.data_kind !== "observed" ? pt.precipitation_mm : null,
         kind: pt.data_kind,
       })),
     [forecast]
   );
+
+  const chartAnnotations = useMemo(() => {
+    const firstForecastIdx = chartData.findIndex((d) => d.kind !== "observed");
+    const boundaryTime = firstForecastIdx >= 0 ? chartData[firstForecastIdx].time : undefined;
+    const peakPoint = chartData.reduce<(typeof chartData)[number] | null>(
+      (best, cur) => ((cur.forecastMm ?? -1) > (best?.forecastMm ?? -1) ? cur : best),
+      null,
+    );
+    return { boundaryTime, peakPoint };
+  }, [chartData]);
 
   if (loading) return <PageSkeleton />;
   if (loadError) return <DataUnavailable message={loadError}/>;
@@ -197,22 +209,54 @@ export default function ForecastIntelligencePage() {
         <div className="h-72 w-full">
           {chartData.length === 0 && <p className="text-muted-silver text-sm">No rainfall data available. Sync the source to retrieve a forecast.</p>}
           <ResponsiveContainer width="100%" height="100%">
-            <BarChart data={chartData}>
-              <CartesianGrid strokeDasharray="3 3" stroke="rgba(155,175,177,0.12)" />
-              <XAxis dataKey="time" stroke="var(--color-muted-silver)" fontSize={12} />
-              <YAxis stroke="var(--color-muted-silver)" fontSize={12} unit="" label={{value:"mm/hr",position:"insideTopLeft",fill:"var(--color-muted-silver)",fontSize:12}} />
-              <Tooltip
-                contentStyle={{
-                  backgroundColor: "var(--color-midnight-teal)",
-                  border: "1px solid rgba(131,217,200,0.25)",
-                  borderRadius: "12px",
-                  color: "var(--color-soft-ivory)",
-                  fontSize: "13px",
-                }}
-              />
-              <Bar isAnimationActive={!reducedMotion} animationDuration={600} dataKey="observedMm" name="Observed (mm/hr)" fill="var(--color-champagne)" radius={[4, 4, 0, 0]} />
-              <Bar isAnimationActive={!reducedMotion} animationDuration={600} dataKey="forecastMm" name="Forecast (mm/hr)" fill="var(--color-sea-glass)" radius={[4, 4, 0, 0]} />
-            </BarChart>
+              <BarChart data={chartData}>
+                <CartesianGrid strokeDasharray="3 3" stroke="rgba(155,175,177,0.12)" />
+                <XAxis dataKey="time" stroke="var(--color-muted-silver)" fontSize={12} />
+                <YAxis stroke="var(--color-muted-silver)" fontSize={12} unit="" label={{value:"mm/hr",position:"insideTopLeft",fill:"var(--color-muted-silver)",fontSize:12}} />
+                <Tooltip
+                  formatter={(value, name) => [`${value ?? 0} mm/hr`, String(name)]}
+                  labelFormatter={(_, payload) => {
+                    const row = payload?.[0]?.payload as { fullTime?: string; kind?: string } | undefined;
+                    if (!row) return "";
+                    return `${row.fullTime} (${row.kind === "observed" ? "Observed" : "Forecast"})`;
+                  }}
+                  contentStyle={{
+                    backgroundColor: "#FDFCF9",
+                    border: "1px solid #D9DFD7",
+                    borderRadius: "10px",
+                    color: "#182D29",
+                    fontSize: "12px",
+                  }}
+                />
+                {chartAnnotations.boundaryTime && (
+                  <ReferenceLine
+                    x={chartAnnotations.boundaryTime}
+                    stroke="#AE9470"
+                    strokeDasharray="4 4"
+                    label={{
+                      value: "Forecast Start",
+                      position: "top",
+                      fill: "#7E6542",
+                      fontSize: 10,
+                    }}
+                  />
+                )}
+                {chartAnnotations.peakPoint && (chartAnnotations.peakPoint.forecastMm ?? 0) > 0 && (
+                  <ReferenceLine
+                    x={chartAnnotations.peakPoint.time}
+                    stroke="#19463F"
+                    strokeDasharray="3 3"
+                    label={{
+                      value: `Peak ${chartAnnotations.peakPoint.forecastMm} mm/hr`,
+                      position: "insideTopRight",
+                      fill: "#19463F",
+                      fontSize: 10,
+                    }}
+                  />
+                )}
+                <Bar isAnimationActive={!reducedMotion} animationDuration={600} dataKey="observedMm" name="Observed (mm/hr)" fill="#AE9470" radius={[4, 4, 0, 0]} />
+                <Bar isAnimationActive={!reducedMotion} animationDuration={600} dataKey="forecastMm" name="Forecast (mm/hr)" fill="#19463F" radius={[4, 4, 0, 0]} />
+              </BarChart>
           </ResponsiveContainer>
         </div>
       </GlassPanel>
@@ -230,6 +274,13 @@ export default function ForecastIntelligencePage() {
           </div>
           <span className="text-xs font-mono text-sea-glass">v1.0-illustrative</span>
         </div>
+
+        {risks.some((r) => (r.missing_data_warnings?.length ?? 0) > 0) && (
+          <div className="p-3 rounded-xl bg-[#F2F1EB] border border-[#D9DFD7] text-xs text-[#52645E]" data-testid="forecast-renormalization-note">
+            <strong className="text-[#182D29]">Effective Weight Renormalization Disclosure:</strong>{" "}
+            When a monitoring station is missing an input (e.g., no submitted plastic log), nominal factor weights (30 / 20 / 20 / 15 / 15) proportionally rescale across available factors so total scoring remains normalized 0–100. Both nominal and effective weights are displayed below.
+          </div>
+        )}
 
         <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-4">
           {[...risks].sort((a,b)=>(b.total_risk_score ?? -1)-(a.total_risk_score ?? -1)).map((r) => {
@@ -249,14 +300,30 @@ export default function ForecastIntelligencePage() {
 
                 {r.factor_contributions && (
                   <div className="space-y-1.5 text-xs pt-2 border-t border-white/10">
-                    {Object.entries(r.factor_contributions).map(([k, f]) => (
-                      <div key={k} className="flex justify-between">
-                        <span className="capitalize text-muted-silver">{k.replace(/_/g, " ")}</span>
-                        <span className="font-mono text-soft-ivory tabular-nums">
-                          {f.status === "missing" ? "Missing" : `${f.contribution} pts`}
-                        </span>
-                      </div>
-                    ))}
+                    {Object.entries(r.factor_contributions).map(([k, f]) => {
+                      const nominalPct = Math.round((f.weight ?? 0) * 100);
+                      const effectivePct = Math.round(((f.adjusted_weight ?? f.weight) ?? 0) * 100);
+                      const isRenormalized = f.status !== "missing" && Math.abs(effectivePct - nominalPct) >= 1;
+                      return (
+                        <div key={k} className="flex items-center justify-between gap-2">
+                          <span className="capitalize text-muted-silver whitespace-nowrap">
+                            {k === "antecedent_dry_period" ? "Dry period" : k.replace(/_/g, " ")}{" "}
+                            <span className="font-mono text-[10px] opacity-75">({nominalPct}%)</span>
+                          </span>
+                          <span className="font-mono text-soft-ivory tabular-nums flex items-center gap-1.5 shrink-0">
+                            {isRenormalized && (
+                              <span
+                                className="px-1.5 py-0.5 rounded bg-risk-moderate/12 text-risk-moderate text-[10px]"
+                                title={`Renormalized from ${nominalPct}% nominal due to incomplete site factors`}
+                              >
+                                Eff {effectivePct}%
+                              </span>
+                            )}
+                            {f.status === "missing" ? "Missing" : `${f.contribution} pts`}
+                          </span>
+                        </div>
+                      );
+                    })}
                   </div>
                 )}
 
