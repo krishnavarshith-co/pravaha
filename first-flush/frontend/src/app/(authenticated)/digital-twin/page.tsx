@@ -592,15 +592,14 @@ export default function DigitalTwinPage() {
                 <LocateFixed size={14} />
                 <span>Fit all</span>
               </button>
-              <button onClick={() => commandCamera("coastal")}>
-                <span>Mumbai Context</span>
+              <button onClick={() => commandCamera("coastal")} aria-label="Mumbai Context" title="Focus Mumbai Coastal Context">
+                <span>Mumbai</span>
               </button>
-              <button onClick={() => commandCamera("reset")} aria-label="Reset camera">
+              <button onClick={() => commandCamera("reset")} aria-label="Reset camera" title="Reset camera">
                 <RotateCcw size={14} />
-                <span>Reset</span>
               </button>
               <button onClick={() => commandCamera("selected")} disabled={!selected}>
-                <span>Focus selected</span>
+                <span>Selected</span>
               </button>
               <button
                 onClick={() => {
@@ -622,13 +621,13 @@ export default function DigitalTwinPage() {
               </button>
               <button
                 onClick={() => commandCamera("north")}
+                aria-label="Orientation"
                 title="Reset bearing & pitch to north-up"
               >
                 <Compass
                   size={14}
                   style={{ transform: `rotate(${-cameraBearing}deg)` }}
                 />
-                <span>Orientation</span>
               </button>
               <button
                 onClick={() => commandCamera("pitch_toggle")}

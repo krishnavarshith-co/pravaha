@@ -168,8 +168,8 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 10px;
-  padding: 6px 18px;
+  gap: 6px;
+  padding: 6px 12px;
   border-bottom: 1px solid var(--atlas-border);
   background: var(--atlas-paper);
   flex-shrink: 0;
@@ -180,11 +180,11 @@
 .atlas-toolbar > div {
   display: flex;
   align-items: center;
-  gap: 4px;
+  gap: 3px;
 }
 .atlas-toolbar button {
   font-size: 11px;
-  padding: 5px 7px;
+  padding: 5px 5.5px;
   border-radius: 4px;
   white-space: nowrap;
   color: var(--atlas-secondary);
@@ -195,7 +195,7 @@
 }
 .atlas-camera {
   border-inline: 1px solid var(--atlas-border);
-  padding-inline: 14px;
+  padding-inline: 8px;
 }
 .atlas-body {
   display: grid;
@@ -656,7 +656,7 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: 64px 20px 44px;
+  padding: 96px 20px 154px;
   overflow: hidden;
   user-select: none;
 }
@@ -762,17 +762,24 @@
 }
 .atlas-view-note {
   position: absolute;
-  bottom: 14px;
-  left: 18px;
-  right: 18px;
-  text-align: center;
-  font-size: 9px;
-  color: #526762;
-  background: #fdfcf9df;
-  border: 1px solid #dadfd8;
-  border-radius: 4px;
-  padding: 6px 9px;
+  top: 12px;
+  left: 16px;
+  font-size: 9.5px;
+  color: #52645e;
+  background: rgba(253, 252, 249, 0.94);
+  border: 1px solid #d9dfd7;
+  border-radius: 5px;
+  padding: 5px 10px;
   pointer-events: none;
+  z-index: 12;
+}
+.atlas-topology .atlas-view-note {
+  top: auto;
+  bottom: 124px;
+  left: 50%;
+  right: auto;
+  transform: translateX(-50%);
+  white-space: nowrap;
 }
 .atlas-district {
   position: absolute;
@@ -1428,7 +1435,12 @@ html[data-reduce-motion="true"] .atlas-workspace * {
   }
   .atlas-topology > .atlas-view-note {
     position: sticky;
+    top: auto;
+    left: auto;
+    right: auto;
     bottom: 0;
+    transform: none;
+    white-space: normal;
     margin: 8px 0 0;
   }
   .atlas-topology .atlas-svg-name {
@@ -1567,10 +1579,11 @@ html[data-reduce-motion="true"] .atlas-workspace * {
   background: #fdfcf9;
   border: 1px solid #dadfd8;
   border-radius: 5px;
-  padding: 4px 8px;
-  font-size: 11px;
+  padding: 4px 5px;
+  font-size: 10.5px;
   color: #172d2b;
   min-height: 28px;
+  max-width: 104px;
 }
 .atlas-subbar {
   display: flex;

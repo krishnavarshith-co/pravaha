@@ -294,6 +294,16 @@ dialog:modal {
   background: color-mix(in oklab, var(--v4-ivory) 78%, transparent);
 }
 
+.app-shell table th:first-child,
+.app-shell table td:first-child {
+  padding-left: 16px;
+}
+
+.app-shell table th:last-child,
+.app-shell table td:last-child {
+  padding-right: 16px;
+}
+
 /* Responsive table scroll-state elevation when browser supports it */
 @supports (container-type: scroll-state) {
   .app-shell .table-sticky-container {
@@ -398,6 +408,14 @@ html[data-reduce-motion="true"] .app-shell *::after {
   height: 410px;
   min-height: 410px !important;
   position: relative;
+}
+.planner-spatial-map .planning-map-caption {
+  top: 10px;
+  left: 10px;
+  bottom: auto;
+  right: auto;
+  max-width: calc(100% - 64px);
+  z-index: 420;
 }
 .atlas-marker-host {
   background: transparent;

@@ -6,12 +6,12 @@ import { downstreamIds, riskColor, upstreamIds } from "./atlas-model";
 
 const POS: Record<string, [number, number]> = {
   "loc-001": [165, 110],
-  "loc-002": [165, 275],
-  "loc-003": [165, 440],
-  "loc-004": [470, 520],
-  "junc-001": [510, 265],
-  "loc-005": [760, 225],
-  "outfall-001": [960, 420],
+  "loc-002": [165, 240],
+  "loc-003": [165, 370],
+  "loc-004": [470, 405],
+  "junc-001": [510, 225],
+  "loc-005": [760, 190],
+  "outfall-001": [960, 345],
 };
 
 const MOBILE_POS: Record<string, [number, number]> = {
